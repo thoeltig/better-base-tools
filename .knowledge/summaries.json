@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-05T15:55:48.330Z",
+  "generated": "2026-12-21T02:56:34.428Z",
   "files": {
     ".claude-plugin/marketplace.json": {
       "sizeChars": 498,
@@ -68,18 +68,20 @@
       "lineCount": 14,
       "deleted": false,
       "path": "plugins/batch_file_tools/.claude-plugin/plugin.json",
-      "summary": "MCP plugin configuration file for batch_file_tools. Declares the plugin metadata including name, version (1.4.2), description, author (Thore Höltig), repository, license (MIT), and keywords for discoverability. No dependencies listed.",
+      "summary": "Claude Code plugin manifest for batch_file_tools v1.5.1. Names the plugin, describes it as batch file I/O that cuts tool calls and context overhead by about 50-60%, and links the repository, homepage and MIT license. Declares no dependencies; the MCP server itself lives under scripts/.",
       "technologies": [
+        "Claude Code plugin",
         "JSON",
-        "MCP plugin spec"
+        "MCP"
       ],
       "searchTags": [
         "plugin manifest",
-        "metadata",
-        "configuration",
-        "registry"
+        "marketplace",
+        "keywords",
+        "homepage",
+        "version metadata"
       ],
-      "lastUpdated": "2026-10-05T15:55:11.156Z",
+      "lastUpdated": "2026-12-21T02:56:17.687Z",
       "sizeCharsWhenAnalysed": 549,
       "lineCountWhenAnalysed": 14,
       "role": "configuration"
@@ -107,25 +109,26 @@
       "lineCountWhenAnalysed": 8
     },
     "plugins/batch_file_tools/CHANGELOG.md": {
-      "sizeChars": 40751,
-      "lineCount": 434,
+      "sizeChars": 42971,
+      "lineCount": 455,
       "deleted": false,
       "path": "plugins/batch_file_tools/CHANGELOG.md",
-      "summary": "Complete version history for batch_file_tools from v0.1.0 (2026-04-22) through v1.4.2 (2026-10-05). Documents breaking changes (searchTerm to literal matching, fileinfo removal), new features (searchRegex, sampling mode, path access control), bug fixes (stale reads, symlink escapes, anchor matching), and schema improvements. Follows semantic versioning and common changelog format.",
+      "summary": "Version history of batch_file_tools in Common Changelog format, from 0.1.0 to 1.5.1. Records the introduction of batch_read and batch_edit, the reduction of read modes to compact and verbatim, searchTerm becoming literal with a separate searchRegex, image reads and refusal of binary files, and path include/exclude access control. Useful for tracing behaviour changes.",
       "technologies": [
         "Markdown",
-        "Semantic versioning"
+        "Semantic Versioning",
+        "Common Changelog"
       ],
       "searchTags": [
-        "version history",
+        "release notes",
+        "history",
         "breaking changes",
-        "feature releases",
-        "bug tracking",
-        "release notes"
+        "version changes",
+        "deprecations"
       ],
-      "lastUpdated": "2026-10-05T15:55:11.158Z",
-      "sizeCharsWhenAnalysed": 40751,
-      "lineCountWhenAnalysed": 434,
+      "lastUpdated": "2026-12-21T02:56:17.687Z",
+      "sizeCharsWhenAnalysed": 42971,
+      "lineCountWhenAnalysed": 455,
       "refs": [
         "README.md"
       ],
@@ -152,26 +155,28 @@
       "role": "configuration"
     },
     "plugins/batch_file_tools/hooks/pre-tool-use.js": {
-      "sizeChars": 1225,
-      "lineCount": 33,
+      "sizeChars": 1960,
+      "lineCount": 50,
       "deleted": false,
       "path": "plugins/batch_file_tools/hooks/pre-tool-use.js",
-      "summary": "Node.js hook script that intercepts native Read, Edit, Write tool calls. Drains stdin safely, then emits a reminder via additionalContext to prefer batch_read/batch_edit (which bundle N files/ops per call) and points users to deny native tools in permissions settings to stop the reminder. Never grants access the user did not approve.",
+      "summary": "PreToolUse hook script for Claude Code that injects a reminder to prefer batch_read and batch_edit over native Read, Edit and Write. It stays silent for native Read of PDF and notebook files, which batch_read cannot render, and never emits a permissionDecision so no file access is granted. It fails silently so it never blocks a tool call.",
       "technologies": [
         "Node.js",
         "JavaScript",
-        "MCP protocol"
+        "Claude Code hooks"
       ],
       "searchTags": [
-        "reminder",
         "nudge",
-        "permissions",
-        "stdout"
+        "reminder",
+        "stdin json",
+        "additionalContext",
+        "permissions deny",
+        "pdf ipynb"
       ],
-      "lastUpdated": "2026-09-05T00:30:10.109Z",
-      "role": "helperScript",
-      "sizeCharsWhenAnalysed": 1225,
-      "lineCountWhenAnalysed": 33
+      "lastUpdated": "2026-12-21T02:56:17.688Z",
+      "sizeCharsWhenAnalysed": 1960,
+      "lineCountWhenAnalysed": 50,
+      "role": "helperScript"
     },
     "plugins/batch_file_tools/hooks/session-start.js": {
       "sizeChars": 1168,
@@ -220,27 +225,27 @@
       "lineCountWhenAnalysed": 21
     },
     "plugins/batch_file_tools/README.md": {
-      "sizeChars": 26130,
-      "lineCount": 341,
+      "sizeChars": 27266,
+      "lineCount": 347,
       "deleted": false,
       "path": "plugins/batch_file_tools/README.md",
-      "summary": "Comprehensive technical documentation for batch_file_tools MCP plugin. Details efficiency improvements (58% fewer tool calls, 46% less input tokens) with measured session data across projects. Explains batch_read modes (compact/verbatim/search), batch_edit operations, whitespace-normalized anchor matching, glob expansion, and configuration via env vars/args. Includes path access control, elicitation flows, and recommended Claude Code setup.",
+      "summary": "Main documentation for the batch_file_tools plugin. Explains why batching reads and edits cuts tool calls and context use, with the session metrics behind that claim, and describes batch_read and batch_edit semantics: modes, search, ops, two-phase execution and anchor fallback. Also covers environment configuration, the recommended setup that denies built-in Read, Edit and Write, and the path allow and exclude model.",
       "technologies": [
+        "Markdown",
         "MCP",
-        "File I/O",
-        "TypeScript"
+        "Claude Code"
       ],
       "searchTags": [
-        "efficiency metrics",
-        "token optimization",
-        "read/edit patterns",
-        "performance analysis",
-        "tool usage",
-        "context window"
+        "setup guide",
+        "configuration env vars",
+        "path access control",
+        "elicitation",
+        "token efficiency",
+        "usage examples"
       ],
-      "lastUpdated": "2026-10-05T15:55:11.157Z",
-      "sizeCharsWhenAnalysed": 26130,
-      "lineCountWhenAnalysed": 341,
+      "lastUpdated": "2026-12-21T02:56:17.688Z",
+      "sizeCharsWhenAnalysed": 27266,
+      "lineCountWhenAnalysed": 347,
       "refs": [
         "LICENSE"
       ],
@@ -251,19 +256,21 @@
       "lineCount": 1573,
       "deleted": false,
       "path": "plugins/batch_file_tools/scripts/package-lock.json",
-      "summary": "Exact lock file for npm dependencies in batch-tools-mcp-server v1.4.2. Pins all transitive dependencies including MCP SDK (1.30.0), zod (4.5.4), express ecosystem packages, and dev tools (TypeScript 7.0.2). Ensures reproducible builds across environments. Contains platform-specific TypeScript variants for cross-platform support.",
+      "summary": "npm lockfile (version 3) pinning the exact dependency tree of the batch-tools-mcp-server package at version 1.5.1. Runtime dependencies are @modelcontextprotocol/sdk 1.30.0 and zod 4.5.4. Dev dependencies are TypeScript 7.0.2 and @types/node 24.13.3, with per-platform TypeScript native binaries as optional packages.",
       "technologies": [
         "npm",
         "Node.js",
-        "package management"
+        "TypeScript"
       ],
       "searchTags": [
-        "dependencies",
-        "version pinning",
-        "reproducible builds",
-        "lock file"
+        "lockfile",
+        "integrity hashes",
+        "dependency pinning",
+        "express",
+        "hono",
+        "ajv"
       ],
-      "lastUpdated": "2026-10-05T15:55:11.158Z",
+      "lastUpdated": "2026-12-21T02:56:17.688Z",
       "sizeCharsWhenAnalysed": 56088,
       "lineCountWhenAnalysed": 1573,
       "role": "build"
@@ -273,44 +280,49 @@
       "lineCount": 40,
       "deleted": false,
       "path": "plugins/batch_file_tools/scripts/package.json",
-      "summary": "Package manifest for batch-tools-mcp-server MCP plugin (v1.4.2). Declares production dependencies (@modelcontextprotocol/sdk 1.30.0, zod 4.5.4), dev dependencies (TypeScript 7.0.2, @types/node), build/test scripts, and Node >=20 requirement. Exports compiled dist as main entry point with CLI binary via bin.",
+      "summary": "npm manifest for the batch-tools-mcp-server package, version 1.5.1, which is the MCP server behind batch_read and batch_edit. Defines the dist/index.js binary, ESM module type, Node 20 or later engine requirement, a tsc build, a node:test test script that compiles tests first, a typecheck script and an MCP inspector script.",
       "technologies": [
         "npm",
         "Node.js",
         "TypeScript",
-        "MCP"
+        "MCP SDK"
       ],
       "searchTags": [
-        "project configuration",
-        "build setup",
-        "dependencies",
         "scripts",
-        "module exports"
+        "build",
+        "test runner",
+        "node:test",
+        "inspector",
+        "esm",
+        "bin entry"
       ],
-      "lastUpdated": "2026-10-05T15:55:11.159Z",
+      "lastUpdated": "2026-12-21T02:56:17.688Z",
       "sizeCharsWhenAnalysed": 1264,
       "lineCountWhenAnalysed": 40,
-      "role": "configuration"
+      "role": "build"
     },
     "plugins/batch_file_tools/scripts/src/index.ts": {
       "sizeChars": 17211,
       "lineCount": 363,
       "deleted": false,
       "path": "plugins/batch_file_tools/scripts/src/index.ts",
-      "summary": "MCP server entry point registering batch_read and batch_edit tools. Handles configuration parsing from args/env, permission management (allowed/excluded/approved paths), client elicitation for unauthorized access, progress reporting, logging, root directory validation, and graceful shutdown on signals.",
+      "summary": "Entry point of the batch-tools MCP server over stdio. Registers the batch_read and batch_edit tools with their descriptions and schemas, parses configuration from CLI arguments and environment variables (include and exclude paths, output token cap, dry run, metadata, logging), manages allowed roots from MCP roots and session elicitation approvals, reports progress, and shuts down on stdin close or signals.",
       "technologies": [
         "TypeScript",
         "MCP SDK",
         "Node.js"
       ],
       "searchTags": [
-        "server",
-        "configuration",
-        "permissions",
+        "server entry",
+        "stdio transport",
         "elicitation",
-        "logging"
+        "roots",
+        "environment variables",
+        "config parsing",
+        "shutdown",
+        "progress notification"
       ],
-      "lastUpdated": "2026-10-05T15:55:48.329Z",
+      "lastUpdated": "2026-12-21T02:56:34.427Z",
       "sizeCharsWhenAnalysed": 17211,
       "lineCountWhenAnalysed": 363,
       "imports": {
@@ -359,25 +371,27 @@
       "role": "executable"
     },
     "plugins/batch_file_tools/scripts/src/lib/buffer.ts": {
-      "sizeChars": 1879,
-      "lineCount": 68,
+      "sizeChars": 2207,
+      "lineCount": 74,
       "deleted": false,
       "path": "plugins/batch_file_tools/scripts/src/lib/buffer.ts",
-      "summary": "In-memory edit buffer management for file operations. Loads and tracks file state (existed, exists, lines, endings), lazily reads content on demand, and provides write operations with parent directory creation. Handles ENOENT gracefully for new files.",
+      "summary": "In-memory edit buffer for batch_edit. Loads a text file as lines with per-line endings, rejects non-text files with a hint to read them another way, treats a missing file as a new empty buffer, and writes the buffer back while creating missing parent directories. Load failures are mapped to typed errors.",
       "technologies": [
         "TypeScript",
-        "Node.js fs",
-        "Buffer management"
+        "Node.js fs"
       ],
       "searchTags": [
         "line endings",
-        "file state",
-        "lazy loading",
-        "directory creation"
+        "crlf",
+        "write file",
+        "create directory",
+        "new file",
+        "load buffer",
+        "edit state"
       ],
-      "lastUpdated": "2026-10-04T03:34:57.151Z",
-      "sizeCharsWhenAnalysed": 1879,
-      "lineCountWhenAnalysed": 68,
+      "lastUpdated": "2026-12-21T02:56:34.426Z",
+      "sizeCharsWhenAnalysed": 2207,
+      "lineCountWhenAnalysed": 74,
       "exports": [
         "EditBuffer",
         "BufferLoadError"
@@ -393,6 +407,10 @@
         ],
         "plugins/batch_file_tools/scripts/src/lib/fs.ts": [
           "resolveForWrite"
+        ],
+        "plugins/batch_file_tools/scripts/src/lib/filetype.ts": [
+          "classifyFile",
+          "nonTextFileMessage"
         ],
         "plugins/batch_file_tools/scripts/src/lib/lines.ts": [
           "joinLines",
@@ -457,25 +475,28 @@
       "role": "implementation"
     },
     "plugins/batch_file_tools/scripts/src/lib/envelope.ts": {
-      "sizeChars": 15244,
-      "lineCount": 367,
+      "sizeChars": 17042,
+      "lineCount": 404,
       "deleted": false,
       "path": "plugins/batch_file_tools/scripts/src/lib/envelope.ts",
-      "summary": "Formatting layer converting ReadOutput and EditOutput into ToolContentResult blocks for MCP consumption. Handles output modes (assistant/user audience), error display with anchors and hints, content truncation with token budget management, and concise summarization of outcomes.",
+      "summary": "Output formatter for the batch tools. Turns read and edit results into MCP text blocks with meta-header comments, budgets output characters by truncating at line or match boundaries with re-read markers, emits image blocks for image files, reports searches with no matches, shows edit errors with nearest anchors and hints, and builds optional user-audience summaries.",
       "technologies": [
         "TypeScript",
-        "MCP protocol",
-        "Output formatting"
+        "MCP"
       ],
       "searchTags": [
-        "tool output",
-        "audience annotations",
+        "output budget",
+        "truncation",
+        "meta header",
+        "no match",
+        "nearest anchor",
+        "user audience",
         "token budget",
-        "truncation"
+        "image block"
       ],
-      "lastUpdated": "2026-10-04T03:34:57.151Z",
-      "sizeCharsWhenAnalysed": 15244,
-      "lineCountWhenAnalysed": 367,
+      "lastUpdated": "2026-12-21T02:56:34.426Z",
+      "sizeCharsWhenAnalysed": 17042,
+      "lineCountWhenAnalysed": 404,
       "exports": [
         "formatReadContent",
         "formatEditContent"
@@ -499,34 +520,76 @@
           "ReadOutputWithSources",
           "ReadRequest",
           "FileError",
+          "ImageData",
+          "ImageToolContent",
           "ReadResult",
+          "ReadToolContent",
           "SearchCount",
           "ToolContentResult"
         ]
       },
       "role": "implementation"
     },
-    "plugins/batch_file_tools/scripts/src/lib/fs.ts": {
-      "sizeChars": 8132,
-      "lineCount": 244,
+    "plugins/batch_file_tools/scripts/src/lib/filetype.ts": {
+      "sizeChars": 3660,
+      "lineCount": 88,
       "deleted": false,
-      "path": "plugins/batch_file_tools/scripts/src/lib/fs.ts",
-      "summary": "File system access layer providing safe read/write with authorization guards. Implements path resolution (symlink, home directory expansion), permission checking against allowed directories, detailed error mapping (ENOENT, EISDIR, EACCES), and support for excluded/approved paths. Guards against directory traversal and dangling symlinks.",
+      "exports": [
+        "ImageMime",
+        "FileType",
+        "NonTextFileType",
+        "SNIFF_BYTES",
+        "classifyFile",
+        "nonTextFileMessage"
+      ],
+      "imports": {
+        "node:path": [
+          "extname"
+        ]
+      },
+      "path": "plugins/batch_file_tools/scripts/src/lib/filetype.ts",
+      "summary": "Classifies files as text, image (PNG, JPEG, GIF, WebP), PDF, Office document or binary by combining the file extension with magic bytes, and sniffs NUL bytes in the first 8000 bytes. Provides the user-facing message for non-text files so batch_read and batch_edit can explain how to handle them instead of returning garbled text.",
       "technologies": [
         "TypeScript",
-        "Node.js fs/promises",
-        "path normalization"
+        "Node.js"
+      ],
+      "searchTags": [
+        "magic bytes",
+        "file signature",
+        "mime type",
+        "image detection",
+        "binary detection",
+        "NUL sniff",
+        "office document"
+      ],
+      "lastUpdated": "2026-12-21T02:56:34.424Z",
+      "role": "implementation",
+      "sizeCharsWhenAnalysed": 3660,
+      "lineCountWhenAnalysed": 88
+    },
+    "plugins/batch_file_tools/scripts/src/lib/fs.ts": {
+      "sizeChars": 9202,
+      "lineCount": 262,
+      "deleted": false,
+      "path": "plugins/batch_file_tools/scripts/src/lib/fs.ts",
+      "summary": "File system access layer for the batch tools. Handles path resolution with home expansion and symlink realpath, allow-list authorization for configured roots and session approvals, exclude handling that only explicit approval can override, classified reads, write-target resolution, MCP root URI parsing, and mapping of Node errors (ENOENT, EISDIR, EACCES, dangling links) to typed reasons. A security-critical boundary.",
+      "technologies": [
+        "TypeScript",
+        "Node.js fs"
       ],
       "searchTags": [
         "authorization",
-        "path resolution",
-        "symlinks",
-        "permissions",
-        "security"
+        "allowed directories",
+        "symlink",
+        "path traversal",
+        "dangling link",
+        "exclude paths",
+        "realpath",
+        "roots"
       ],
-      "lastUpdated": "2026-10-05T15:55:48.328Z",
-      "sizeCharsWhenAnalysed": 8132,
-      "lineCountWhenAnalysed": 244,
+      "lastUpdated": "2026-12-21T02:56:34.425Z",
+      "sizeCharsWhenAnalysed": 9202,
+      "lineCountWhenAnalysed": 262,
       "exports": [
         "forwardSlashes",
         "ReadFileResult",
@@ -537,9 +600,16 @@
       "imports": {
         "node:fs": [
           "lstat",
+          "open",
           "readFile",
           "realpath",
           "stat"
+        ],
+        "plugins/batch_file_tools/scripts/src/lib/filetype.ts": [
+          "classifyFile",
+          "SNIFF_BYTES",
+          "FileType",
+          "NonTextFileType"
         ],
         "node:path": [
           "basename",
@@ -636,29 +706,31 @@
       "lineCountWhenAnalysed": 115
     },
     "plugins/batch_file_tools/scripts/src/lib/search.ts": {
-      "sizeChars": 7241,
-      "lineCount": 174,
+      "sizeChars": 7710,
+      "lineCount": 188,
       "deleted": false,
       "path": "plugins/batch_file_tools/scripts/src/lib/search.ts",
-      "summary": "File search implementation supporting regex and literal term matching. Finds match ranges, applies context windows, handles multi-line searches spanning line breaks, formats ripgrep-style output with N: (matched) and N- (context) labels. Compacts overlapping context blocks and deduplicates ranges across searches.",
+      "summary": "Search engine behind batch_read. Runs literal and regex searches per file, matches multi-line patterns against the whole text, widens matches by each search's own context count, merges overlapping blocks, and formats ripgrep-style output (N: for matches, N- for context, M..N: for compact runs). Also builds search dedup keys and zero-match results.",
       "technologies": [
         "TypeScript",
-        "regex",
-        "text processing"
+        "regular expressions"
       ],
       "searchTags": [
-        "search",
-        "matching",
-        "context windows",
-        "line ranges",
-        "ripgrep format"
+        "grep",
+        "ripgrep",
+        "context lines",
+        "match ranges",
+        "multi-line search",
+        "deduplicate",
+        "zero match"
       ],
-      "lastUpdated": "2026-10-05T15:55:48.328Z",
-      "sizeCharsWhenAnalysed": 7241,
-      "lineCountWhenAnalysed": 174,
+      "lastUpdated": "2026-12-21T02:56:34.425Z",
+      "sizeCharsWhenAnalysed": 7710,
+      "lineCountWhenAnalysed": 188,
       "exports": [
         "searchKey",
-        "searchFile"
+        "searchFile",
+        "zeroMatchResult"
       ],
       "imports": {
         "plugins/batch_file_tools/scripts/src/lib/lines.ts": [
@@ -752,25 +824,28 @@
       "role": "implementation"
     },
     "plugins/batch_file_tools/scripts/src/tools/edit.ts": {
-      "sizeChars": 13035,
-      "lineCount": 428,
+      "sizeChars": 13700,
+      "lineCount": 443,
       "deleted": false,
       "path": "plugins/batch_file_tools/scripts/src/tools/edit.ts",
-      "summary": "Core orchestrator for multi-file, multi-operation edits. Manages file planning with glob expansion, two-phase execution (line-addressed ops DESC by anchor, content ops in order), overlap detection between ranges, buffer loading/writing, and detailed error reporting with near-match hints using Levenshtein distance.",
+      "summary": "Core handler for batch_edit. Plans file entries from globs and directories (glob edits limited to text files and to replace, replace_all and append), applies ops in two phases (line-addressed insert_at_line and replace_range sorted descending, then content-addressed ops in order), detects overlapping line ranges, honours stopOnError and dry-run, and writes back each changed buffer.",
       "technologies": [
         "TypeScript",
-        "file editing",
-        "glob patterns"
+        "Node.js fs"
       ],
       "searchTags": [
-        "edit operations",
-        "overlaps",
-        "buffer management",
-        "error hints"
+        "batch edit",
+        "two phase",
+        "overlap detection",
+        "dry run",
+        "stop on error",
+        "line anchored",
+        "glob edit",
+        "write back"
       ],
-      "lastUpdated": "2026-10-05T15:55:48.329Z",
-      "sizeCharsWhenAnalysed": 13035,
-      "lineCountWhenAnalysed": 428,
+      "lastUpdated": "2026-12-21T02:56:34.427Z",
+      "sizeCharsWhenAnalysed": 13700,
+      "lineCountWhenAnalysed": 443,
       "imports": {
         "node:path": [
           "resolve"
@@ -788,7 +863,8 @@
         "plugins/batch_file_tools/scripts/src/lib/fs.ts": [
           "canonicalRequestPath",
           "isAccessible",
-          "safeRealpath"
+          "safeRealpath",
+          "sniffFileType"
         ],
         "plugins/batch_file_tools/scripts/src/lib/glob.ts": [
           "expandToFiles",
@@ -811,37 +887,42 @@
       "role": "implementation"
     },
     "plugins/batch_file_tools/scripts/src/tools/read.ts": {
-      "sizeChars": 9333,
-      "lineCount": 237,
+      "sizeChars": 11989,
+      "lineCount": 289,
       "deleted": false,
       "path": "plugins/batch_file_tools/scripts/src/tools/read.ts",
-      "summary": "Core batch read handler implementing request deduplication, glob expansion, file caching, regex-based search with context-block merging, and multiple read modes (compact/verbatim) with formatting and offset/count pagination. Coalesces overlapping slices efficiently without redundant disk reads.",
+      "summary": "Core handler for batch_read. Expands globs and directories, checks authorization, reads each file once, deduplicates and coalesces requests per file (merging overlapping line ranges and bundling searches on one file), routes searches and slices through the formatters, and returns images and other non-text files with media type and size.",
       "technologies": [
         "TypeScript",
-        "batching",
-        "caching"
+        "Node.js fs"
       ],
       "searchTags": [
         "batch read",
+        "glob expansion",
+        "coalesce",
         "deduplication",
-        "caching",
-        "slicing",
+        "file cache",
+        "offset count",
         "pagination"
       ],
-      "lastUpdated": "2026-10-05T15:55:48.329Z",
-      "sizeCharsWhenAnalysed": 9333,
-      "lineCountWhenAnalysed": 237,
+      "lastUpdated": "2026-12-21T02:56:34.426Z",
+      "sizeCharsWhenAnalysed": 11989,
+      "lineCountWhenAnalysed": 289,
       "imports": {
         "node:path": [
           "resolve"
         ],
         "plugins/batch_file_tools/scripts/src/lib/fs.ts": [
-          "readFileUtf8",
+          "readFileClassified",
           "isAccessible",
           "canonicalRequestPath",
           "safeRealpath",
           "ReadFileResult",
           "ReadFileError"
+        ],
+        "plugins/batch_file_tools/scripts/src/lib/filetype.ts": [
+          "nonTextFileMessage",
+          "NonTextFileType"
         ],
         "plugins/batch_file_tools/scripts/src/lib/glob.ts": [
           "expandToFiles",
@@ -849,12 +930,14 @@
         ],
         "plugins/batch_file_tools/scripts/src/lib/search.ts": [
           "searchFile",
-          "searchKey"
+          "searchKey",
+          "zeroMatchResult"
         ],
         "plugins/batch_file_tools/scripts/src/lib/transforms.ts": [
           "formatForRead"
         ],
         "plugins/batch_file_tools/scripts/src/types.ts": [
+          "ImageData",
           "ReadInput",
           "ReadMode",
           "ReadOutputWithSources",
@@ -866,26 +949,27 @@
       "role": "implementation"
     },
     "plugins/batch_file_tools/scripts/src/types.ts": {
-      "sizeChars": 11708,
-      "lineCount": 272,
+      "sizeChars": 12728,
+      "lineCount": 302,
       "deleted": false,
       "path": "plugins/batch_file_tools/scripts/src/types.ts",
-      "summary": "Zod schema definitions for batch_read and batch_edit tools. Defines core types: ReadMode (compact/verbatim), error reasons, ReadRequest/ReadResult/ReadOutput with glob/search/slice support, discriminated EditOp union (replace/replace_all/insert_at_line/replace_range/write), and detailed operation/file result status tracking. Central contract document anchoring tool behavior.",
+      "summary": "Zod schema contract for the batch_read and batch_edit tools: read requests and results (compact/verbatim modes, offset/count, searchTerm/searchRegex), edit operations (replace, replace_all, insert_at_line, replace_range, write), per-operation and per-file statuses, error reasons, and MCP text and image content types. The central reference that other modules and tool descriptions depend on.",
       "technologies": [
         "TypeScript",
-        "Zod",
-        "MCP"
+        "Zod"
       ],
       "searchTags": [
         "schema",
-        "validation",
-        "types",
+        "contract",
         "discriminated union",
-        "error handling"
+        "edit op",
+        "read request",
+        "error reason",
+        "tool input validation"
       ],
-      "lastUpdated": "2026-10-05T15:55:48.328Z",
-      "sizeCharsWhenAnalysed": 11708,
-      "lineCountWhenAnalysed": 272,
+      "lastUpdated": "2026-12-21T02:56:34.425Z",
+      "sizeCharsWhenAnalysed": 12728,
+      "lineCountWhenAnalysed": 302,
       "exports": [
         "ReadMode",
         "Reason",
@@ -895,6 +979,7 @@
         "SearchCount",
         "ReadResult",
         "ReadOutput",
+        "ImageData",
         "ReadOutputWithSources",
         "OpType",
         "EditOp",
@@ -909,14 +994,16 @@
         "EditOutput",
         "EditTextInput",
         "AudienceType",
-        "ToolContentResult"
+        "ToolContentResult",
+        "ImageToolContent",
+        "ReadToolContent"
       ],
       "imports": {
         "zod": [
           "z"
         ]
       },
-      "role": "configuration"
+      "role": "implementation"
     },
     "plugins/batch_file_tools/scripts/tests/auth.test.ts": {
       "sizeChars": 15806,
@@ -980,6 +1067,68 @@
         ]
       },
       "role": "test"
+    },
+    "plugins/batch_file_tools/scripts/tests/binary.test.ts": {
+      "sizeChars": 7161,
+      "lineCount": 148,
+      "deleted": false,
+      "imports": {
+        "node:fs": [
+          "mkdir",
+          "mkdtemp",
+          "readFile",
+          "realpath",
+          "rm",
+          "writeFile"
+        ],
+        "node:os": [
+          "tmpdir"
+        ],
+        "node:path": [
+          "join"
+        ],
+        "node:test": [
+          "describe",
+          "it",
+          "before",
+          "after"
+        ],
+        "plugins/batch_file_tools/scripts/tests/helpers/expect.ts": [
+          "expect"
+        ],
+        "plugins/batch_file_tools/scripts/src/tools/read.ts": [
+          "handleBatchRead"
+        ],
+        "plugins/batch_file_tools/scripts/src/tools/edit.ts": [
+          "handleBatchEdit"
+        ],
+        "plugins/batch_file_tools/scripts/src/lib/envelope.ts": [
+          "formatReadContent"
+        ],
+        "plugins/batch_file_tools/scripts/src/types.ts": [
+          "ReadInput",
+          "ReadResult"
+        ]
+      },
+      "path": "plugins/batch_file_tools/scripts/tests/binary.test.ts",
+      "summary": "End-to-end tests for binary handling. batch_read returns PNG files as image blocks with media type and size and collapses repeated requests; PDF, Office and other binaries are rejected with hints; glob searches skip binaries; batch_edit refuses to edit binary files and skips them in glob edits, leaving them unchanged.",
+      "technologies": [
+        "TypeScript",
+        "Node.js test runner"
+      ],
+      "searchTags": [
+        "png",
+        "image block",
+        "binary file",
+        "skip binaries",
+        "read only",
+        "edit refusal",
+        "temp directory"
+      ],
+      "lastUpdated": "2026-12-21T02:56:34.427Z",
+      "role": "test",
+      "sizeCharsWhenAnalysed": 7161,
+      "lineCountWhenAnalysed": 148
     },
     "plugins/batch_file_tools/scripts/tests/edit-control.test.ts": {
       "sizeChars": 10775,
@@ -1143,25 +1292,26 @@
       "role": "test"
     },
     "plugins/batch_file_tools/scripts/tests/envelope.test.ts": {
-      "sizeChars": 30211,
-      "lineCount": 698,
+      "sizeChars": 30504,
+      "lineCount": 702,
       "deleted": false,
       "path": "plugins/batch_file_tools/scripts/tests/envelope.test.ts",
-      "summary": "Test suite for output formatting covering read/edit result blocks, metadata headers, error display, truncation at token budget limits, line range encoding, search output formats, MCP content result generation, and audience annotations.",
+      "summary": "Tests for the read and edit output formatting. Covers meta headers for whole-file and sliced reads, paths shown relative to cwd, not_found errors with absolute paths, search output with counts, no-match hints when a searchTerm looks like a regex, escaped line breaks, bundled search summaries, and output budget truncation at line or match boundaries.",
       "technologies": [
         "TypeScript",
-        "Node.js test",
-        "Output formatting"
+        "Node.js test runner"
       ],
       "searchTags": [
-        "format tests",
-        "token budget tests",
-        "MCP output tests",
-        "audience tests"
+        "formatter tests",
+        "snapshot text",
+        "truncation tests",
+        "header format",
+        "error format",
+        "edit summary"
       ],
-      "lastUpdated": "2026-10-04T03:34:57.153Z",
-      "sizeCharsWhenAnalysed": 30211,
-      "lineCountWhenAnalysed": 698,
+      "lastUpdated": "2026-12-21T02:56:34.427Z",
+      "sizeCharsWhenAnalysed": 30504,
+      "lineCountWhenAnalysed": 702,
       "exports": [
         "EditInput",
         "EditFile",
@@ -1182,13 +1332,51 @@
         ],
         "plugins/batch_file_tools/scripts/src/lib/envelope.ts": [
           "formatEditContent",
-          "formatReadContent"
+          "formatReadBlocks"
+        ],
+        "plugins/batch_file_tools/scripts/src/types.ts": [
+          "ToolContentResult"
         ],
         "plugins/batch_file_tools/scripts/src/lib/transforms.ts": [
           "formatForRead"
         ]
       },
       "role": "test"
+    },
+    "plugins/batch_file_tools/scripts/tests/filetype.test.ts": {
+      "sizeChars": 3766,
+      "lineCount": 73,
+      "deleted": false,
+      "imports": {
+        "node:test": [
+          "describe",
+          "it"
+        ],
+        "plugins/batch_file_tools/scripts/tests/helpers/expect.ts": [
+          "expect"
+        ],
+        "plugins/batch_file_tools/scripts/src/lib/filetype.ts": [
+          "classifyFile"
+        ]
+      },
+      "path": "plugins/batch_file_tools/scripts/tests/filetype.test.ts",
+      "summary": "Unit tests for classifyFile. Covers image signatures, agreement between extension and magic bytes, JPEG extension variants, SVG treated as text, RIFF files without the WEBP tag, PDF detection, Office containers (ZIP and OLE) by extension, the 8000-byte NUL sniff window, and UTF-16 and UTF-8 content.",
+      "technologies": [
+        "TypeScript",
+        "Node.js test runner"
+      ],
+      "searchTags": [
+        "classifyFile tests",
+        "binary classification",
+        "utf16",
+        "svg",
+        "webp",
+        "office container"
+      ],
+      "lastUpdated": "2026-12-21T02:56:34.426Z",
+      "role": "test",
+      "sizeCharsWhenAnalysed": 3766,
+      "lineCountWhenAnalysed": 73
     },
     "plugins/batch_file_tools/scripts/tests/glob.test.ts": {
       "sizeChars": 9176,
@@ -1302,6 +1490,44 @@
       "role": "helperScript",
       "sizeCharsWhenAnalysed": 2149,
       "lineCountWhenAnalysed": 69
+    },
+    "plugins/batch_file_tools/scripts/tests/hook.test.ts": {
+      "sizeChars": 1876,
+      "lineCount": 46,
+      "deleted": false,
+      "imports": {
+        "node:child_process": [
+          "spawnSync"
+        ],
+        "node:url": [
+          "fileURLToPath"
+        ],
+        "node:test": [
+          "describe",
+          "it"
+        ],
+        "plugins/batch_file_tools/scripts/tests/helpers/expect.ts": [
+          "expect"
+        ]
+      },
+      "path": "plugins/batch_file_tools/scripts/tests/hook.test.ts",
+      "summary": "Node test suite for the pre-tool-use hook script. Checks that native Read of PDFs, notebooks and paged reads stays silent, that other Read calls and Edit calls on PDFs receive a reminder to use batch_read, and that malformed or incomplete hook input falls back to the reminder without failing.",
+      "technologies": [
+        "TypeScript",
+        "Node.js test runner"
+      ],
+      "searchTags": [
+        "hook",
+        "reminder",
+        "pre tool use",
+        "stdin json",
+        "spawnSync",
+        "fallback"
+      ],
+      "lastUpdated": "2026-12-21T02:56:34.425Z",
+      "role": "test",
+      "sizeCharsWhenAnalysed": 1876,
+      "lineCountWhenAnalysed": 46
     },
     "plugins/batch_file_tools/scripts/tests/lines.test.ts": {
       "sizeChars": 2001,
@@ -1501,17 +1727,20 @@
       "lineCount": 14,
       "deleted": false,
       "path": "plugins/project-intel-tool/.claude-plugin/plugin.json",
-      "summary": "Plugin manifest declaring project-intel-tool as a lightweight reconnaissance system for file discovery before exploration. Provides metadata: name, version 1.6.1, author, homepage/repo URLs, MIT license, keywords (tokens, efficiency, context-optimization, semantic search), and zero dependencies.",
+      "summary": "Plugin manifest for project-intel-tool version 1.7.0. Declares the name and description of the plugin as a reconnaissance system that queries project knowledge before file exploration, plus author, homepage, repository, MIT license, keywords, and an empty dependency list. Read by the Claude Code plugin loader.",
       "technologies": [
         "JSON",
-        "MCP plugin"
+        "Claude Code plugin"
       ],
       "searchTags": [
-        "plugin metadata",
         "manifest",
-        "version"
+        "plugin metadata",
+        "version",
+        "keywords",
+        "license",
+        "marketplace"
       ],
-      "lastUpdated": "2026-10-05T15:55:48.330Z",
+      "lastUpdated": "2026-12-21T02:56:34.427Z",
       "sizeCharsWhenAnalysed": 741,
       "lineCountWhenAnalysed": 14,
       "role": "configuration"
@@ -1536,44 +1765,75 @@
       "sizeCharsWhenAnalysed": 155,
       "lineCountWhenAnalysed": 8
     },
-    "plugins/project-intel-tool/agents/project-intel-analyst.md": {
-      "sizeChars": 1551,
-      "lineCount": 23,
+    "plugins/project-intel-tool/agents/explorer.md": {
+      "sizeChars": 2290,
+      "lineCount": 39,
       "deleted": false,
-      "path": "plugins/project-intel-tool/agents/project-intel-analyst.md",
-      "summary": "Agent definition for batch file analysis subagent. Specifies haiku model, restricted tool access (Read, batch_read, submit_analysis), max 4 turns. Instructs agent to read batch file once, analyze files inline, call submit_analysis, and reply Done.",
+      "path": "plugins/project-intel-tool/agents/explorer.md",
+      "summary": "Agent definition for a read-only search subagent that runs on Haiku with Read, Grep, Glob, batch_read and the project-intel query tool. It finds code or text and returns verbatim quoted excerpts with line ranges, notes that line numbers are only references, and lists the patterns it searched. Defines the three-section output format.",
       "technologies": [
-        "MCP",
-        "agents"
+        "Markdown",
+        "Claude Code agent",
+        "Haiku"
       ],
       "searchTags": [
         "subagent",
-        "workflow",
-        "batch-processing"
+        "read only search",
+        "verbatim excerpts",
+        "explorer",
+        "where is defined",
+        "code search"
       ],
-      "lastUpdated": "2026-10-03T19:01:34.863Z",
-      "sizeCharsWhenAnalysed": 1551,
-      "lineCountWhenAnalysed": 23,
+      "lastUpdated": "2026-12-21T02:56:34.427Z",
+      "role": "configuration",
+      "sizeCharsWhenAnalysed": 2290,
+      "lineCountWhenAnalysed": 39
+    },
+    "plugins/project-intel-tool/agents/project-intel-analyst.md": {
+      "sizeChars": 2297,
+      "lineCount": 27,
+      "deleted": false,
+      "path": "plugins/project-intel-tool/agents/project-intel-analyst.md",
+      "summary": "Agent definition for the Haiku subagent that analyses one project-intel batch file. Restricts tools to Read, batch_read and submit_analysis, reads the batch once without opening the listed source files, summarises binary files from path and type, submits one result per file, and replies Done. Spawned once per batch by the scan flow.",
+      "technologies": [
+        "Markdown",
+        "Claude Code agent",
+        "Haiku"
+      ],
+      "searchTags": [
+        "analysis subagent",
+        "batch analysis",
+        "submit analysis",
+        "scan flow",
+        "file summaries",
+        "knowledge base"
+      ],
+      "lastUpdated": "2026-12-21T02:56:34.428Z",
+      "sizeCharsWhenAnalysed": 2297,
+      "lineCountWhenAnalysed": 27,
       "role": "configuration"
     },
     "plugins/project-intel-tool/CHANGELOG.md": {
-      "sizeChars": 32746,
-      "lineCount": 397,
+      "sizeChars": 34724,
+      "lineCount": 414,
       "deleted": false,
       "path": "plugins/project-intel-tool/CHANGELOG.md",
-      "summary": "Comprehensive changelog documenting project-intel-tool evolution from v0.1.0 (2026-05-27, initial MCP port) to v1.6.1 (2026-10-05). Tracks features (query verbosity, sub-knowledge aggregation, path scoring), fixes (non-ASCII filenames, stale exports, symlink handling), and changes (lock atomicity, Zod schema validation, C# parsing improvements).",
+      "summary": "Version history of project-intel-tool from 0.1.0 to 1.7.0. Covers the move from a CLI to an MCP server, the sampling and subagent scan flow, query scoring and verbosity options, nested sub-project knowledge aggregation, lock and concurrency fixes, hook refactors, and the handling of binary files in batch files.",
       "technologies": [
-        "Markdown"
+        "Markdown",
+        "Keep a Changelog"
       ],
       "searchTags": [
-        "changelog",
         "release notes",
-        "history",
-        "version tracking"
+        "version history",
+        "changes",
+        "fixes",
+        "semantic versioning",
+        "project-intel"
       ],
-      "lastUpdated": "2026-10-05T15:55:48.330Z",
-      "sizeCharsWhenAnalysed": 32746,
-      "lineCountWhenAnalysed": 397,
+      "lastUpdated": "2026-12-21T02:56:34.428Z",
+      "sizeCharsWhenAnalysed": 34724,
+      "lineCountWhenAnalysed": 414,
       "role": "documentation"
     },
     "plugins/project-intel-tool/hooks/hooks.json": {
@@ -1643,27 +1903,29 @@
       "lineCountWhenAnalysed": 21
     },
     "plugins/project-intel-tool/README.md": {
-      "sizeChars": 29360,
-      "lineCount": 361,
+      "sizeChars": 30506,
+      "lineCount": 365,
       "deleted": false,
       "path": "plugins/project-intel-tool/README.md",
-      "summary": "Documentation for project-intel-tool MCP server that maintains persistent structural and semantic project metadata. Explains query and scan tools for code navigation without reading files. Covers token savings vs exploration agents (~577k subagent tokens saved per query), two-layer data model (structural always-current, semantic AI-analyzed), session start hooks, two scan modes (subagent/sampling), and configuration options for batch size and path filtering.",
+      "summary": "Documentation for the project-intel-tool MCP server, which maintains a persistent structural and semantic map of a project. Covers the two-layer data model (file map plus AI summaries), the session-start hook, the query, scan and submit_analysis tools, subagent versus MCP sampling scan modes, scoring weights, staleness handling, configuration variables and batch read capacity limits.",
       "technologies": [
-        "MCP",
-        "Project metadata",
-        "Knowledge base",
-        "TypeScript"
+        "Model Context Protocol",
+        "Node.js",
+        "Markdown"
       ],
       "searchTags": [
-        "persistent knowledge base",
-        "semantic analysis",
-        "code discovery",
-        "token efficiency",
-        "subagent comparison"
+        "project-intel",
+        "knowledge base",
+        "session start hook",
+        "scoring weights",
+        "troubleshooting",
+        "environment variables",
+        "token savings",
+        "batch_read capacity"
       ],
-      "lastUpdated": "2026-10-05T15:55:11.157Z",
-      "sizeCharsWhenAnalysed": 29360,
-      "lineCountWhenAnalysed": 361,
+      "lastUpdated": "2026-12-21T02:56:29.626Z",
+      "sizeCharsWhenAnalysed": 30506,
+      "lineCountWhenAnalysed": 365,
       "refs": [
         "LICENSE"
       ],
@@ -1674,21 +1936,22 @@
       "lineCount": 452,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/index.ts",
-      "summary": "Main MCP server entry point implementing project-intel-mcp-server v1.6.1. Registers three tools: scan (triggers project analysis), query (searches file summaries by path/semantics), and submit_analysis (receives subagent results). Manages locks, progress reporting, root directories, configuration parsing via environment variables/CLI args. Supports two modes: MCP-native sampling and subagent orchestration.",
+      "summary": "Entry point of the project-intel MCP server (stdio transport, version 1.7.0). Registers the scan, query and submit_analysis tools with zod schemas, reads configuration from env vars and CLI args, resolves the project root from MCP roots, and handles shutdown, lock release and progress notifications. In subagent mode scan writes batch files and submit_analysis is registered; in sampling mode scan runs MCP sampling inline.",
       "technologies": [
         "TypeScript",
+        "Node.js",
         "MCP SDK",
-        "Zod",
-        "Node.js"
+        "zod"
       ],
       "searchTags": [
-        "mcp server",
+        "stdio transport",
+        "server bootstrap",
+        "roots",
         "tool registration",
-        "project scanning",
-        "file analysis",
-        "configuration"
+        "shutdown",
+        "progress notifications"
       ],
-      "lastUpdated": "2026-10-05T15:55:13.784Z",
+      "lastUpdated": "2026-12-21T02:56:29.627Z",
       "sizeCharsWhenAnalysed": 19451,
       "lineCountWhenAnalysed": 452,
       "imports": {
@@ -1813,6 +2076,66 @@
       "role": "implementation",
       "sizeCharsWhenAnalysed": 912,
       "lineCountWhenAnalysed": 21
+    },
+    "plugins/project-intel-tool/scripts/lib/binary-files.test.ts": {
+      "sizeChars": 3538,
+      "lineCount": 66,
+      "deleted": false,
+      "exports": [
+        "a"
+      ],
+      "imports": {
+        "node:test": [
+          "describe",
+          "it",
+          "before",
+          "after"
+        ],
+        "node:fs": [
+          "mkdtempSync",
+          "readFileSync",
+          "realpathSync",
+          "rmSync",
+          "writeFileSync"
+        ],
+        "node:os": [
+          "tmpdir"
+        ],
+        "node:path": [
+          "join"
+        ],
+        "plugins/project-intel-tool/scripts/tests/helpers/expect.ts": [
+          "expect"
+        ],
+        "plugins/project-intel-tool/scripts/lib/file-map.ts": [
+          "buildFileMap"
+        ],
+        "plugins/project-intel-tool/scripts/lib/sampler.ts": [
+          "runSampling",
+          "writeBatchFiles"
+        ],
+        "@modelcontextprotocol/sdk": [
+          "McpServer"
+        ]
+      },
+      "path": "plugins/project-intel-tool/scripts/lib/binary-files.test.ts",
+      "summary": "Node test suite for binary handling end to end. Checks that buildFileMap returns empty refs for PNG and PDF files even when they contain path-like text, that batch files list binaries in a trailing content-free section without leaking bytes, that binary-only batches are still written, and that sampling prompts tell the model to summarise binaries from path and type only.",
+      "technologies": [
+        "TypeScript",
+        "node:test",
+        "MCP SDK types"
+      ],
+      "searchTags": [
+        "fixtures",
+        "temporary directory",
+        "binary marker",
+        "regression",
+        "sampling prompt"
+      ],
+      "lastUpdated": "2026-12-21T02:56:29.628Z",
+      "role": "test",
+      "sizeCharsWhenAnalysed": 3538,
+      "lineCountWhenAnalysed": 66
     },
     "plugins/project-intel-tool/scripts/lib/config-check.test.ts": {
       "sizeChars": 6115,
@@ -2013,13 +2336,33 @@
       "role": "test"
     },
     "plugins/project-intel-tool/scripts/lib/file-map.ts": {
-      "sizeChars": 14983,
-      "lineCount": 386,
+      "sizeChars": 16232,
+      "lineCount": 415,
       "deleted": false,
+      "path": "plugins/project-intel-tool/scripts/lib/file-map.ts",
+      "summary": "Parses source files to build the structural file map: imports, exports, intra-project refs, sizeChars and lineCount. Handles TypeScript/JavaScript static, dynamic and require imports with .js to .ts resolution, C# using directives with namespace-based cross-file resolution, and path or markdown-link mentions in text files. Binary and unreadable files get empty refs. buildFileMap is the entry point.",
+      "technologies": [
+        "TypeScript",
+        "C#",
+        "Regex parsing"
+      ],
+      "searchTags": [
+        "dependency graph",
+        "ESM resolution",
+        "using directives",
+        "markdown links",
+        "import graph",
+        "public members"
+      ],
+      "lastUpdated": "2026-12-21T02:56:29.627Z",
+      "sizeCharsWhenAnalysed": 16232,
+      "lineCountWhenAnalysed": 415,
       "exports": [
         "FileRefs",
         "parseFileRefs",
         "resolveCSImports",
+        "ClassifiedFile",
+        "readFileClassified",
         "buildFileMap",
         "a",
         "b"
@@ -2031,25 +2374,85 @@
         "path": [
           "path"
         ],
+        "plugins/project-intel-tool/scripts/lib/filetype.ts": [
+          "classifyFile",
+          "SNIFF_BYTES",
+          "NonTextFileType"
+        ],
         "module": []
       },
-      "path": "plugins/project-intel-tool/scripts/lib/file-map.ts",
-      "summary": "Core file analysis module parsing TypeScript/JavaScript, C#, and text files to extract imports, exports, and intra-project references. Handles static/dynamic imports, re-exports, namespace imports, ESM .js→.ts resolution, C# using directives, public/internal members, and markdown file links. Builds dependency graphs via buildFileMap and resolveCSImports.",
+      "role": "implementation"
+    },
+    "plugins/project-intel-tool/scripts/lib/filetype.test.ts": {
+      "sizeChars": 3691,
+      "lineCount": 73,
+      "deleted": false,
+      "imports": {
+        "node:test": [
+          "describe",
+          "it"
+        ],
+        "plugins/project-intel-tool/scripts/tests/helpers/expect.ts": [
+          "expect"
+        ],
+        "plugins/project-intel-tool/scripts/lib/filetype.ts": [
+          "classifyFile"
+        ]
+      },
+      "path": "plugins/project-intel-tool/scripts/lib/filetype.test.ts",
+      "summary": "Node test suite for the filetype classifier. Checks image detection by magic bytes for PNG, JPEG, GIF and WebP, that extension and signature must agree, PDF and Office container detection, the NUL-byte binary heuristic within the 8000-byte sniff window, UTF-16 treated as binary and SVG treated as text. Uses the local expect helper on node:test.",
       "technologies": [
         "TypeScript",
-        "regex-parsing",
-        "dependency-analysis"
+        "node:test",
+        "Vitest-style expect"
       ],
       "searchTags": [
-        "import extraction",
-        "export parsing",
-        "csharp analysis",
-        "file references"
+        "unit test",
+        "classifier tests",
+        "magic numbers",
+        "regression"
       ],
-      "lastUpdated": "2026-06-29T23:40:16.366Z",
-      "sizeCharsWhenAnalysed": 14983,
-      "lineCountWhenAnalysed": 386,
-      "role": "implementation"
+      "lastUpdated": "2026-12-21T02:56:29.627Z",
+      "role": "test",
+      "sizeCharsWhenAnalysed": 3691,
+      "lineCountWhenAnalysed": 73
+    },
+    "plugins/project-intel-tool/scripts/lib/filetype.ts": {
+      "sizeChars": 3526,
+      "lineCount": 90,
+      "deleted": false,
+      "exports": [
+        "ImageMime",
+        "FileType",
+        "NonTextFileType",
+        "SNIFF_BYTES",
+        "classifyFile",
+        "fileTypeLabel"
+      ],
+      "imports": {
+        "node:path": [
+          "extname"
+        ]
+      },
+      "path": "plugins/project-intel-tool/scripts/lib/filetype.ts",
+      "summary": "Classifies files as text, image (PNG, JPEG, GIF, WebP), PDF, Office document or binary by combining the file extension with magic-byte signatures and a NUL-byte check in the first 8000 bytes. Used by file-map and sampler so binary content is never parsed or inlined into analysis batches. Kept as a copy of the batch_file_tools classifier because the plugins share no code.",
+      "technologies": [
+        "TypeScript",
+        "Node.js",
+        "Magic bytes"
+      ],
+      "searchTags": [
+        "mime type",
+        "binary detection",
+        "NUL byte",
+        "sniff window",
+        "office document",
+        "batch_file_tools copy"
+      ],
+      "lastUpdated": "2026-12-21T02:56:29.626Z",
+      "role": "implementation",
+      "sizeCharsWhenAnalysed": 3526,
+      "lineCountWhenAnalysed": 90
     },
     "plugins/project-intel-tool/scripts/lib/lock.test.ts": {
       "sizeChars": 4428,
@@ -2501,9 +2904,27 @@
       "role": "test"
     },
     "plugins/project-intel-tool/scripts/lib/sampler.ts": {
-      "sizeChars": 13383,
-      "lineCount": 362,
+      "sizeChars": 14864,
+      "lineCount": 383,
       "deleted": false,
+      "path": "plugins/project-intel-tool/scripts/lib/sampler.ts",
+      "summary": "Turns scan results into AI analysis work. Builds an intra-scan dependency graph, groups files into cohesion components with union-find, topologically sorts them and packs them into token-budgeted batches with context summaries of already analysed dependencies. Generates the analysis prompt with text files inlined and binary files listed as content-free entries, writes batch-N.txt files for subagent mode, and runs MCP sampling requests in sampling mode.",
+      "technologies": [
+        "TypeScript",
+        "MCP SDK",
+        "Topological sort"
+      ],
+      "searchTags": [
+        "batching",
+        "token budget",
+        "union-find",
+        "prompt generation",
+        "subagent workflow",
+        "sampling createMessage"
+      ],
+      "lastUpdated": "2026-12-21T02:56:29.627Z",
+      "sizeCharsWhenAnalysed": 14864,
+      "lineCountWhenAnalysed": 383,
       "exports": [
         "buildSamplingBatches",
         "SamplerLog",
@@ -2518,7 +2939,11 @@
           "path"
         ],
         "plugins/project-intel-tool/scripts/lib/file-map.ts": [
+          "readFileClassified",
           "FileRefs"
+        ],
+        "plugins/project-intel-tool/scripts/lib/filetype.ts": [
+          "fileTypeLabel"
         ],
         "plugins/project-intel-tool/scripts/lib/summary-merger.ts": [
           "mergeSamplingResults",
@@ -2539,24 +2964,6 @@
           "McpServer"
         ]
       },
-      "path": "plugins/project-intel-tool/scripts/lib/sampler.ts",
-      "summary": "Batches files for AI analysis using token-budget-aware batching with topological and dependency sorting. Builds intra-scan dependency graphs, packs components into batches respecting token limits, manages sampling via MCP protocol or subagent workflow. Includes prompt generation with context, batch file writing, and integration with file-map for dependency resolution.",
-      "technologies": [
-        "TypeScript",
-        "Node.js",
-        "MCP"
-      ],
-      "searchTags": [
-        "batching",
-        "sampling",
-        "token budget",
-        "topological sort",
-        "dependencies",
-        "prompts"
-      ],
-      "lastUpdated": "2026-09-05T00:31:05.839Z",
-      "sizeCharsWhenAnalysed": 13383,
-      "lineCountWhenAnalysed": 362,
       "role": "implementation"
     },
     "plugins/project-intel-tool/scripts/lib/summary-merger.test.ts": {
@@ -2610,9 +3017,27 @@
       "role": "test"
     },
     "plugins/project-intel-tool/scripts/lib/summary-merger.ts": {
-      "sizeChars": 4286,
-      "lineCount": 113,
+      "sizeChars": 4410,
+      "lineCount": 114,
       "deleted": false,
+      "path": "plugins/project-intel-tool/scripts/lib/summary-merger.ts",
+      "summary": "Persists file summaries to .knowledge/summaries.json. Provides getOrCreateSummaries with absolute path normalization and duplicate resolution, writeSummaries as pretty-printed JSON written via temp file and rename, mergeSamplingResults which stores AI results and resets size and line baselines, and markFilesAsDeleted for soft deletion. Handles Windows and POSIX path separators.",
+      "technologies": [
+        "TypeScript",
+        "Node.js fs",
+        "JSON"
+      ],
+      "searchTags": [
+        "persistence",
+        "atomic write",
+        "soft delete",
+        "path normalization",
+        "baseline",
+        "summaries storage"
+      ],
+      "lastUpdated": "2026-12-21T02:56:29.626Z",
+      "sizeCharsWhenAnalysed": 4410,
+      "lineCountWhenAnalysed": 114,
       "exports": [
         "isSummariesFile",
         "toAbsReal",
@@ -2639,65 +3064,52 @@
           "SummariesDataStorage"
         ]
       },
-      "path": "plugins/project-intel-tool/scripts/lib/summary-merger.ts",
-      "summary": "Manages persistence of file summaries to summaries.json. Provides getOrCreateSummaries (with path normalization), writeSummaries (minified JSON), mergeSamplingResults, and markFilesAsDeleted. Handles absolute/relative path conversions.",
-      "technologies": [
-        "TypeScript",
-        "file I/O",
-        "JSON serialization"
-      ],
-      "searchTags": [
-        "persistence",
-        "summary storage",
-        "file deletion",
-        "path normalization"
-      ],
-      "lastUpdated": "2026-06-07T01:06:37.698Z",
-      "role": "implementation",
-      "sizeCharsWhenAnalysed": 4286,
-      "lineCountWhenAnalysed": 113
+      "role": "implementation"
     },
     "plugins/project-intel-tool/scripts/package-lock.json": {
       "sizeChars": 65818,
       "lineCount": 1573,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/package-lock.json",
-      "summary": "NPM dependency lock file (v3 format) pinning exact versions of all transitive dependencies for project-intel-mcp-server v1.6.1. Contains MCP SDK 1.30.0, Zod 4.5.4, TypeScript 7.0.2, and 100+ transitive dependencies across Express, Hono, and related packages. Ensures reproducible builds across environments.",
+      "summary": "npm lockfile (v3) for the project-intel-mcp-server scripts package, pinning the resolved dependency tree: @modelcontextprotocol/sdk 1.30.0 and zod 4.5.4 at runtime, plus TypeScript 7.0.2 and @types/node 24.13.3 for development. Requires Node.js 20 or newer. Generated by npm, not edited by hand.",
       "technologies": [
         "npm",
-        "Node.js"
+        "Node.js",
+        "JSON"
       ],
       "searchTags": [
         "dependency lock",
-        "npm packages",
-        "version pinning"
+        "integrity hashes",
+        "reproducible install",
+        "transitive dependencies"
       ],
-      "lastUpdated": "2026-10-05T15:55:13.784Z",
+      "lastUpdated": "2026-12-21T02:56:29.628Z",
       "sizeCharsWhenAnalysed": 65818,
       "lineCountWhenAnalysed": 1573,
-      "role": "configuration"
+      "role": "build"
     },
     "plugins/project-intel-tool/scripts/package.json": {
       "sizeChars": 1612,
       "lineCount": 48,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/package.json",
-      "summary": "Project manifest for project-intel-mcp-server v1.6.1. Defines scripts (build, test, typecheck, inspect), dependencies (@modelcontextprotocol/sdk, zod), dev dependencies (TypeScript, @types/node). Exports bin/main entry point, Node.js 20+ requirement, MIT license. Describes lightweight reconnaissance system for querying relevant files before reading.",
+      "summary": "npm manifest for the project-intel-mcp-server package in the plugin scripts folder. Declares the ESM module type, the bin entry dist/index.js, and scripts for build (tsc), test (compiles tests and runs node --test with a custom reporter), typecheck and the MCP inspector. Depends on @modelcontextprotocol/sdk and zod; requires Node.js 20 or newer.",
       "technologies": [
         "npm",
-        "Node.js",
-        "TypeScript"
+        "TypeScript",
+        "Node.js"
       ],
       "searchTags": [
-        "package manifest",
-        "build scripts",
-        "dependencies",
-        "project metadata"
+        "package metadata",
+        "npm scripts",
+        "bin entry",
+        "MCP inspector",
+        "build configuration"
       ],
-      "lastUpdated": "2026-10-05T15:55:13.784Z",
+      "lastUpdated": "2026-12-21T02:56:29.628Z",
       "sizeCharsWhenAnalysed": 1612,
       "lineCountWhenAnalysed": 48,
-      "role": "configuration"
+      "role": "build"
     },
     "plugins/project-intel-tool/scripts/sessionstart-knowledge-check.ts": {
       "sizeChars": 4513,
