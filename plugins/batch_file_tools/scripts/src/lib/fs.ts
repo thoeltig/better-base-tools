@@ -1,4 +1,6 @@
-import { lstat, readFile, realpath, stat } from "node:fs/promises";
+import { lstat, open, readFile, realpath, stat } from "node:fs/promises";
+import { classifyFile, SNIFF_BYTES } from "./filetype.js";
+import type { FileType, NonTextFileType } from "./filetype.js";
 import { basename, dirname, isAbsolute, relative, resolve, join, sep } from "node:path";
 import { homedir } from "node:os";
 import { Reason } from "../types.js";
@@ -13,11 +15,10 @@ export function forwardSlashes(p: string): string {
   return p.split(sep).join("/");
 }
 
-export interface ReadFileResult {
-  readonly ok: true;
-  readonly content: string;
-  readonly resolvedPath: string;
-}
+/** A text file keeps only its decoded content, any other file only its raw bytes. */
+export type ReadFileResult =
+  | { readonly ok: true; readonly resolvedPath: string; readonly isText: true; readonly content: string }
+  | { readonly ok: true; readonly resolvedPath: string; readonly isText: false; readonly fileType: NonTextFileType; readonly data: Buffer };
 
 export interface ReadFileError {
   readonly ok: false;
@@ -46,7 +47,7 @@ export async function canonicalRequestPath(p: string): Promise<string> {
   }
 }
 
-export async function readFileUtf8(
+export async function readFileClassified(
   inputPath: string,
   allowedDirectories: readonly string[],
 ): Promise<ReadFileResult | ReadFileError> {
@@ -54,10 +55,27 @@ export async function readFileUtf8(
   if (!guard.ok) return guard;
 
   try {
-    const content = await readFile(guard.resolvedPath, { encoding: "utf8" });
-    return { ok: true, content, resolvedPath: guard.resolvedPath };
+    const data = await readFile(guard.resolvedPath);
+    const fileType = classifyFile(data, guard.resolvedPath);
+    if (fileType.kind === "text") return { ok: true, resolvedPath: guard.resolvedPath, isText: true, content: data.toString("utf8") };
+    return { ok: true, resolvedPath: guard.resolvedPath, isText: false, fileType, data };
   } catch (err: unknown) {
     return mapFsError(err);
+  }
+}
+
+/** File type from the leading bytes only; undefined when the file cannot be read. */
+export async function sniffFileType(path: string): Promise<FileType | undefined> {
+  let handle;
+  try {
+    handle = await open(path, "r");
+    const buf = Buffer.alloc(SNIFF_BYTES);
+    const { bytesRead } = await handle.read(buf, 0, SNIFF_BYTES, 0);
+    return classifyFile(buf.subarray(0, bytesRead), path);
+  } catch {
+    return undefined;
+  } finally {
+    await handle?.close();
   }
 }
 

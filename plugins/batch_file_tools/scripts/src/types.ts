@@ -78,6 +78,10 @@ export const ReadResult = z.object({
       .describe("Searches bundled into this result — all searches on one file with the same count — with their own match counts (search mode only)"),
     start_line: z.number().int().min(1).optional()
       .describe("1-indexed first line of the returned content (regular reads only)"),
+    media_type: z.string().optional()
+      .describe("MIME type when the file is returned as an image block instead of text content"),
+    size_bytes: z.number().int().min(0).optional()
+      .describe("File size in bytes (images only)"),
     error: FileError.optional(),
   })
   .strict();
@@ -89,8 +93,19 @@ export const ReadOutput = z.object({
   .strict();
 export type ReadOutput = z.infer<typeof ReadOutput>;
 
-/** ReadOutput plus raw file text per resolved path, for re-slicing on truncation. Internal; never sent to the client. */
-export type ReadOutputWithSources = ReadOutput & { readonly sources: ReadonlyMap<string, string> };
+export interface ImageData {
+  readonly mimeType: string;
+  readonly base64: string;
+}
+
+/**
+ * ReadOutput plus raw file text per resolved path, for re-slicing on truncation, and image data per path.
+ * Internal; never sent to the client as structured content.
+ */
+export type ReadOutputWithSources = ReadOutput & {
+  readonly sources: ReadonlyMap<string, string>;
+  readonly images: ReadonlyMap<string, ImageData>;
+};
 
 export const OpType = z.enum([
     "replace",
@@ -258,15 +273,30 @@ export const AudienceType = z.enum([
   ]);
 export type AudienceType = z.infer<typeof AudienceType>;
 
+const ContentAnnotations = z.object({
+    audience: z.array(AudienceType).optional(),
+    priority: z.number().min(0.0).max(1.0).optional(),
+    lastModified: z.string().optional()
+  }).strip().strict();
+
 export const ToolContentResult = z.object({
     type: z.literal("text"),
     text: z.string(),
-    annotations: z.object({
-        audience: z.array(AudienceType).optional(),
-        priority: z.number().min(0.0).max(1.0).optional(),
-        lastModified: z.string().optional()
-    }).strip().strict().optional(),
+    annotations: ContentAnnotations.optional(),
     _meta: z.record(z.string(), z.unknown()).optional()
   }).strip().strict();
   
 export type ToolContentResult = z.infer<typeof ToolContentResult>;
+
+export const ImageToolContent = z.object({
+    type: z.literal("image"),
+    data: z.string().describe("Base64-encoded image bytes"),
+    mimeType: z.string(),
+    annotations: ContentAnnotations.optional(),
+    _meta: z.record(z.string(), z.unknown()).optional()
+  }).strip().strict();
+
+export type ImageToolContent = z.infer<typeof ImageToolContent>;
+
+/** Blocks batch_read may return: text for every result, plus one image block per image file. */
+export type ReadToolContent = ToolContentResult | ImageToolContent;

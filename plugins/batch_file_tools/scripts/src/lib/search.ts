@@ -92,6 +92,20 @@ function uniqueSortedRanges(ranges: readonly LineRange[]): LineRange[] {
   return sorted.filter((range, i) => i === 0 || range.start !== sorted[i - 1]!.start || range.end !== sorted[i - 1]!.end);
 }
 
+/** Search result without matches for a file that has no text to search; hidden like any file without matches. */
+export function zeroMatchResult(target: ReadRequest, searches: readonly ReadRequest[]): ReadResult {
+  return {
+    path: target.path,
+    mode_applied: target.mode,
+    lines: 0,
+    returned_lines: 0,
+    truncated: false,
+    content: "",
+    match_count: 0,
+    searches: searches.map(search => ({ ...searchFields(search), match_count: 0 })),
+  };
+}
+
 function searchFields(req: ReadRequest): Pick<SearchCount, "search_term" | "search_regex"> {
   if (req.searchTerm !== undefined) return { search_term: req.searchTerm };
   return req.searchRegex !== undefined ? { search_regex: req.searchRegex } : {};
