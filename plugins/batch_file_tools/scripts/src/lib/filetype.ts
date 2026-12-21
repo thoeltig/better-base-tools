@@ -79,7 +79,7 @@ export function nonTextFileMessage(type: NonTextFileType): string {
     case "image":
       return `image (${type.mime}) — no text content; batch_read returns it as an image block`;
     case "pdf":
-      return "PDF — not readable as text; use the native Read tool (pages parameter) or a PDF text extractor";
+      return "PDF — not readable as text; use the native Read tool or a PDF text extractor";
     case "office":
       return `Office document (${type.ext}) — not readable as text; convert it first, e.g. pandoc -t markdown for .docx/.odt or a slide/sheet text extractor`;
     case "binary":
