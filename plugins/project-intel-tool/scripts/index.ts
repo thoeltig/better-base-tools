@@ -40,7 +40,7 @@ import { getExcludePaths, getIncludePaths, parseConfigArg, parseConfigArgRecord 
 const server = new McpServer(
   { 
     name: 'project-intel-mcp-server', 
-    version: '1.6.1' 
+    version: '1.7.0' 
   },
   { 
     capabilities: { 

@@ -7,6 +7,22 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-21
+
+### Changed
+
+- **Binary files are no longer inlined into batch files** — images, PDF, Office documents and other binaries (`lib/filetype.ts`, same classification as batch_file_tools 1.5.0) were read as UTF-8 and their bytes written into the batch. They are now listed after the text files under `--- Files without text content ---` as `<file path="…" type="image/png" bytes="…"/>` with a note to read them with a tool that supports their type, or to summarise them from path and type otherwise (always path and type in sampling mode) (`lib/sampler.ts`).
+- **Binary files are not parsed for refs and size** — `buildFileMap` parsed binary bytes as text, which filled `refs` with junk and inflated `sizeChars`, and with it the batch token estimates. Files are classified from their first 8000 bytes, so large media files are no longer read whole (`lib/file-map.ts`). Binaries analysed by an earlier version keep their old refs, size and summary until the file changes.
+- **`project-intel-analyst` reads the listed files without text content** — images via `batch_read`, PDFs via `Read` (retrying with `pages: "1-5"` only when `Read` asks for a range, since `pages` needs poppler installed); files no tool can read are summarised from path and type. `maxTurns` raised from 4 to 8 for the extra read; `effort: high` and `mcpServers` added.
+
+### Fixed
+
+- **A size or line count of 0 never became the analysis baseline** — `mergeSamplingResults` skipped falsy values, so an emptied file kept its old `sizeCharsWhenAnalysed`/`lineCountWhenAnalysed` and every later `analysisDelta` was computed against it (`lib/summary-merger.ts`).
+
+### Added
+
+- **`explorer` agent** — read-only search subagent that starts from `query`, returns relevant code quoted verbatim with line ranges, and lists what it searched (`agents/explorer.md`).
+
 ## [1.6.1] - 2026-10-05
 
 ### Changed
@@ -367,7 +383,8 @@ This version ports the project-intel tool from a slash-command CLI tool (origina
 
 - Removed hardcoded model name and summaries path from ignore patterns
 
-[unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.6.1...HEAD
+[unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.0...HEAD
+[1.7.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.6.1...ProjectIntelTools_v1.7.0
 [1.6.1]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.6.0...ProjectIntelTools_v1.6.1
 [1.6.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.5.2...ProjectIntelTools_v1.6.0
 [1.5.2]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.5.1...ProjectIntelTools_v1.5.2

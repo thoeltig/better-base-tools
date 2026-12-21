@@ -172,19 +172,23 @@ When MCP sampling is disabled, scan writes batch files to `.knowledge/batches/` 
 }
 ```
 
-Each batch file contains the output schema, the compact content of the files to analyse, and the summaries of related files as additional context. It carries no behavioural instructions — those live in the bundled `project-intel-analyst` agent. This mode works in all harnesses that support subagents. Alternatively the main agent can process the files and submit the analysis directly.
+Each batch file contains the output schema, the compact content of the files to analyse, and the summaries of related files as additional context. Files without text content (images, PDF, Office documents, other binaries) are not inlined: they are listed at the end under `--- Files without text content ---` as `<file path="…" type="image/png" bytes="…"/>` with a one-line note to read them with a tool that supports their type, or to summarise them from path and type otherwise. Apart from that note the batch carries no behavioural instructions — those live in the bundled `project-intel-analyst` agent. This mode works in all harnesses that support subagents. Alternatively the main agent can process the files and submit the analysis directly.
 
 #### The `project-intel-analyst` agent
 
-The plugin ships `agents/project-intel-analyst.md`, a purpose-built analysis subagent. A general-purpose subagent tends to re-read the source files that the batch already contains and to pad its reply with a recap, both of which cost tokens and dilute the summaries. The agent pins `model: haiku`, restricts `tools` to `Read`, `batch_read` and `submit_analysis`, and holds the analysis rules in one place instead of repeating them in every batch file.
+The plugin ships `agents/project-intel-analyst.md`, a purpose-built analysis subagent. A general-purpose subagent tends to re-read the source files that the batch already contains and to pad its reply with a recap, both of which cost tokens and dilute the summaries. The agent pins `model: haiku`, restricts `tools` to `Read`, `batch_read` and `submit_analysis`, and holds the analysis rules in one place instead of repeating them in every batch file. It opens only the batch file and the listed files without text content (images via `batch_read`, PDFs via `Read`); `maxTurns: 8` leaves room for that extra read.
 
 `batch_read` comes from the sibling [batch_file_tools](../batch_file_tools/README.md) plugin. It is preferred when present because it reports truncation, but `Read` is listed as a fallback so this plugin has no hard dependency on it.
+
+#### The `explorer` agent
+
+The plugin also ships `agents/explorer.md`, a read-only search subagent for the questions `query` alone does not answer ("where and how is X done"). It starts from `query`, confirms by reading, and returns the relevant code quoted verbatim with `path:start-end` ranges plus a list of what it searched, so the caller can edit with the quotes as anchors instead of re-reading the files. It pins `model: haiku` and restricts `tools` to `Read`, `Grep`, `Glob`, `batch_read` and `query`.
 
 ### Sampling mode (`PROJECT_INTEL_TOOL_MCP_SAMPLING=true`)
 
 When MCP sampling is enabled, scan runs analysis via the MCP sampling protocol and blocks until complete. A smaller, faster model (e.g. Haiku) is invoked per batch without any interaction from the main model. The main model sees only the final result — `"Scan complete. Analysed N file(s) in M batch(es)."` — and its context is not polluted by the analysis work. Progress notifications (`notifications/progress`) are sent per completed batch for harnesses that surface them to the user.
 
-This mode requires the harness to support MCP sampling. The `submit_analysis` tool is **not** registered in this mode.
+This mode requires the harness to support MCP sampling. The `submit_analysis` tool is **not** registered in this mode. The sampled model has no file tools, so files without text content are summarised from path and type only.
 
 ---
 
