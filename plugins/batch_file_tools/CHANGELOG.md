@@ -7,6 +7,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-21
+
+### Fixed
+
+- **The PDF `not_supported` hint pointed at `Read`'s `pages` parameter** — page ranges need poppler (`pdftoppm`) installed and fail without it, while `Read` without `pages` reads the PDF. The hint now just names the native `Read` tool.
+
 ## [1.5.0] - 2026-12-21
 
 ### Added
@@ -412,7 +418,8 @@ _First release._
 - Add `output: minimal | summary | diff` verbosity at root/file/op level
 - Register via project-scope `.mcp.json`
 
-[unreleased]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.0...HEAD
+[unreleased]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.1...HEAD
+[1.5.1]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.0...BatchFileTools_v1.5.1
 [1.5.0]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.4.2...BatchFileTools_v1.5.0
 [1.4.2]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.4.1...BatchFileTools_v1.4.2
 [1.4.1]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.4.0...BatchFileTools_v1.4.1

@@ -61,7 +61,7 @@ function parseConfigArgRecord(argName: string, envName: string): Record<string, 
 const server = new McpServer(
   {
     name: "batch-tools-mcp-server",
-    version: "1.5.0",
+    version: "1.5.1",
   },
   {
     capabilities: {
