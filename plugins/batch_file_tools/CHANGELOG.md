@@ -7,6 +7,19 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-21
+
+### Added
+
+- **`batch_read` returns images** — PNG, JPEG, GIF and WebP files come back as an MCP `image` block after a `<!-- Image 'path' (image/png, 12.3 KB) -->` header, instead of their raw bytes as text. Extension and magic bytes must agree, so a text file that starts with an image signature stays text. All requests on one image collapse into one result; `offset`/`count` are ignored. Each image is charged a flat 4000 characters (~1600 tokens at the default `BATCH_TOOLS_CHARS_PER_TOKEN`) against `BATCH_TOOLS_MAX_OUTPUT_TOKENS` rather than its base64 length, since Claude Code downscales MCP images itself. The base64 data never goes into `structuredContent`.
+
+### Changed
+
+- **Files without text content return `not_supported`** — PDF (`.pdf` with a `%PDF-` header), Office documents (OOXML, ODF and legacy `.doc`/`.xls`/`.ppt`) and other binaries (a NUL byte in the first 8000 bytes, which includes UTF-16 text) were decoded as UTF-8 and returned as garbage. The error names a way to read the file: native `Read` for PDFs, a converter such as `pandoc` for Office files.
+- **Searches skip binary files** — like ripgrep, a glob or folder search no longer scans images and other binaries; they count as files without matches. A search on a binary file named directly returns `not_supported`.
+- **`batch_edit` refuses binary files** — an edit decoded the file as UTF-8 and wrote it back, so any change corrupted it. Glob and folder edits skip binaries; a pattern matching only binaries returns `not_supported`.
+- **The `PreToolUse` reminder stays silent for native `Read` of PDFs and notebooks** (`.pdf`, `.ipynb`, or any call with `pages`), which `batch_read` cannot render.
+
 ## [1.4.2] - 2026-10-05
 
 ### Changed
@@ -399,7 +412,8 @@ _First release._
 - Add `output: minimal | summary | diff` verbosity at root/file/op level
 - Register via project-scope `.mcp.json`
 
-[unreleased]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.4.2...HEAD
+[unreleased]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.0...HEAD
+[1.5.0]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.4.2...BatchFileTools_v1.5.0
 [1.4.2]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.4.1...BatchFileTools_v1.4.2
 [1.4.1]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.4.0...BatchFileTools_v1.4.1
 [1.4.0]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.3.2...BatchFileTools_v1.4.0
