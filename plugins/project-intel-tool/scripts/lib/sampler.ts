@@ -1,6 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { readFileClassified } from './file-map.js';
 import type { FileRefs } from './file-map.js';
+import { fileTypeLabel } from './filetype.js';
 import { mergeSamplingResults, toAbsReal } from './summary-merger.js';
 import {
   SamplingBatch,
@@ -237,23 +239,42 @@ function compactContent(content: string, ext: string): string {
   return content.replace(/\s+/g, ' ').trim();
 }
 
-function buildPrompt(batch: SamplingBatch, projectRoot: string, action: string, log: SamplerLog): string | null {
-  const fileSections: string[] = [];
+const NON_TEXT_NOTE_READABLE = 'Content not included. Read each file with a tool that supports its type if one is available (images: batch_read or Read; PDF: Read); otherwise summarise it from its path and type only.';
+const NON_TEXT_NOTE_UNREADABLE = 'Content not included. Summarise each file from its path and type only.';
 
+/** Text files as `<file>` blocks with compact content; files without text as content-free `<file/>` entries. */
+function buildFileSections(batch: SamplingBatch, projectRoot: string, log: SamplerLog): { text: string[]; nonText: string[] } {
+  const text: string[] = [];
+  const nonText: string[] = [];
   for (const filePath of batch.files) {
     const absPath = path.resolve(projectRoot, filePath);
     try {
-      const raw = fs.readFileSync(absPath, 'utf-8');
-      const content = compactContent(raw, path.extname(filePath).toLowerCase());
+      const file = readFileClassified(absPath, filePath);
+      if (!file.isText) {
+        nonText.push(`<file path="${filePath}" type="${fileTypeLabel(file.fileType)}" bytes="${file.sizeBytes}"/>`);
+        continue;
+      }
+      const content = compactContent(file.content, path.extname(filePath).toLowerCase());
       const refs = batch.fileRefs[filePath];
       const importsAttr = refs?.length ? ` imports="${refs.join(' | ')}"` : '';
-      fileSections.push(`<file path="${filePath}"${importsAttr}>\n${content}\n</file>`);
+      text.push(`<file path="${filePath}"${importsAttr}>\n${content}\n</file>`);
     } catch {
       log('warning', `Cannot read ${filePath}, skipping`);
     }
   }
+  return { text, nonText };
+}
 
-  if (fileSections.length === 0) return null;
+function nonTextSection(entries: string[], canReadFiles: boolean): string {
+  if (entries.length === 0) return '';
+  const note = canReadFiles ? NON_TEXT_NOTE_READABLE : NON_TEXT_NOTE_UNREADABLE;
+  return `\n\n--- Files without text content ---\n${note}\n${entries.join('\n')}`;
+}
+
+/** canReadFiles: the analysing model has file tools (subagent mode), unlike a sampling request. */
+function buildPrompt(batch: SamplingBatch, projectRoot: string, action: string, log: SamplerLog, canReadFiles: boolean): string | null {
+  const sections = buildFileSections(batch, projectRoot, log);
+  if (sections.text.length === 0 && sections.nonText.length === 0) return null;
 
   const contextSection = batch.contextFiles.length > 0
     ? `\n--- Additional Context ---\n${batch.contextFiles.map(c =>
@@ -275,7 +296,7 @@ ${c.summary}
 }]
 ${actionSection}${contextSection}
 --- Files to Analyze ---
-${fileSections.join('\n\n')}`;
+${sections.text.join('\n\n')}${nonTextSection(sections.nonText, canReadFiles)}`;
 }
 
 export type SamplerLog = (level: 'info' | 'warning' | 'error', msg: string) => void;
@@ -297,7 +318,7 @@ export async function runSampling(
     if (signal.aborted) { log('info', 'Aborted'); return; }
 
     try {
-      const prompt = buildPrompt(batch, projectRoot, 'Return only the JSON array. No markdown, no explanation.', log);
+      const prompt = buildPrompt(batch, projectRoot, 'Return only the JSON array. No markdown, no explanation.', log, false);
       if (!prompt) { log('warning', `Batch ${i + 1} has no readable files, skipping`); continue; }
       log('info', `Batch ${i + 1}/${batches.length}: ${batch.files.length} file(s) (~${batch.estimatedTokens} tokens)`);
 
@@ -355,7 +376,7 @@ export function writeBatchFiles(batches: SamplingBatch[], knowledgeDir: string, 
   // Behaviour instructions live in the project-intel-analyst agent definition, not in the batch file.
   return batches.map((batch, i) => {
     const fp = path.join(batchDir, `batch-${i}.txt`);
-    const prompt = buildPrompt(batch, projectRoot, '', noopLog) ?? '';
+    const prompt = buildPrompt(batch, projectRoot, '', noopLog, true) ?? '';
     fs.writeFileSync(fp, prompt);
     return fp;
   });

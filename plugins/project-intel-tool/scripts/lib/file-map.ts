@@ -1,5 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { classifyFile, SNIFF_BYTES } from './filetype.js';
+import type { NonTextFileType } from './filetype.js';
 
 export interface FileRefs {
   imports: Record<string, string[]>; // key: resolved local path or package name, value: imported names
@@ -365,6 +367,29 @@ export function resolveCSImports(map: Map<string, FileRefs>, csContents: Map<str
   }
 }
 
+/** Refs of a file without parseable text: unreadable or binary (images, PDF, Office, ...). */
+function emptyFileRefs(): FileRefs {
+  return { imports: {}, exports: [], refs: [], sizeChars: 0, lineCount: 0 };
+}
+
+export type ClassifiedFile =
+  | { readonly isText: true; readonly content: string }
+  | { readonly isText: false; readonly fileType: NonTextFileType; readonly sizeBytes: number };
+
+/** Classifies from the leading bytes, so large binaries (media, archives) are never read whole. Throws on read errors. */
+export function readFileClassified(absPath: string, relPath: string): ClassifiedFile {
+  const fd = fs.openSync(absPath, 'r');
+  try {
+    const head = Buffer.alloc(SNIFF_BYTES);
+    const bytesRead = fs.readSync(fd, head, 0, SNIFF_BYTES, 0);
+    const fileType = classifyFile(head.subarray(0, bytesRead), relPath);
+    if (fileType.kind !== 'text') return { isText: false, fileType, sizeBytes: fs.fstatSync(fd).size };
+  } finally {
+    fs.closeSync(fd);
+  }
+  return { isText: true, content: fs.readFileSync(absPath, 'utf-8') };
+}
+
 export function buildFileMap(files: string[], projectRoot: string, allProjectFiles?: string[]): Map<string, FileRefs> {
   const projectFileSet = new Set(allProjectFiles ?? files);
   const map = new Map<string, FileRefs>();
@@ -373,11 +398,15 @@ export function buildFileMap(files: string[], projectRoot: string, allProjectFil
   for (const filePath of files) {
     const absPath = path.resolve(projectRoot, filePath);
     try {
-      const content = fs.readFileSync(absPath, 'utf-8');
-      if (filePath.endsWith('.cs')) csContents.set(filePath, content);
-      map.set(filePath, parseFileRefs(filePath, content, projectFileSet, projectRoot));
+      const file = readFileClassified(absPath, filePath);
+      if (!file.isText) {
+        map.set(filePath, emptyFileRefs());
+        continue;
+      }
+      if (filePath.endsWith('.cs')) csContents.set(filePath, file.content);
+      map.set(filePath, parseFileRefs(filePath, file.content, projectFileSet, projectRoot));
     } catch {
-      map.set(filePath, { imports: {}, exports: [], refs: [], sizeChars: 0, lineCount: 0 });
+      map.set(filePath, emptyFileRefs());
     }
   }
 

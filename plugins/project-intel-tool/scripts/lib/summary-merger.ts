@@ -89,11 +89,12 @@ export function mergeSamplingResults(knowledgeDir: string, results: SamplingFile
 
     if(validRole) entry.role = validRole;
     
+    // 0 is a valid baseline (empty or binary file); skipping it kept a stale baseline forever
     const newSizeChars = result.sizeChars ?? existing.sizeChars;
-    if(newSizeChars) entry.sizeCharsWhenAnalysed = newSizeChars;
+    if(newSizeChars !== undefined) entry.sizeCharsWhenAnalysed = newSizeChars;
 
     const newLineCount = result.lineCount ?? existing.lineCount;
-    if(newLineCount) entry.lineCountWhenAnalysed = newLineCount;
+    if(newLineCount !== undefined) entry.lineCountWhenAnalysed = newLineCount;
 
     delete entry.analysisDelta;
     summaries.files.set(absPath, entry);
