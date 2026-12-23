@@ -31,6 +31,31 @@ function analysisDeltaOf(fm: FileRefs, analysed: FileSummary): string | undefine
   return `${signed(deltaLines)} lines ${signed(deltaChars)} chars`;
 }
 
+/**
+ * Gives unchanged binaries stored as 0 chars and 0 lines (before sizeBytes existed) their byte size, and the same
+ * size as analysed baseline since the content did not change. Changed files are skipped; the regular scan handles them.
+ */
+function migrateLegacyBinarySizes(summaries: SummariesData, skipAbs: Set<string>, location: string, projectRoot: string): boolean {
+  const candidates = [...summaries.files.entries()]
+    .filter(([abs, v]) => !skipAbs.has(abs) && isWithinDir(abs, location) && !v.deleted
+      && v.sizeChars === 0 && v.lineCount === 0 && v.sizeBytes === undefined && fs.existsSync(abs))
+    .map(([abs]) => abs);
+  if (candidates.length === 0) return false;
+  const relPaths = candidates.map(abs => toRelative(abs, projectRoot));
+  const fileMap = buildFileMap(relPaths, projectRoot);
+  let migrated = false;
+  candidates.forEach((abs, i) => {
+    const sizeBytes = fileMap.get(relPaths[i]!)?.sizeBytes;
+    if (sizeBytes === undefined) return; // empty or unreadable text file, nothing to migrate
+    const { sizeChars: _sc, lineCount: _lc, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lca, ...rest } = summaries.files.get(abs)!;
+    const entry: FileSummary = { ...rest, sizeBytes };
+    if (rest.summary) entry.sizeBytesWhenAnalysed = sizeBytes;
+    summaries.files.set(abs, entry);
+    migrated = true;
+  });
+  return migrated;
+}
+
 /** Entry with structure and size of the current content only; values of an older version are never kept. */
 function withCurrentStructure(existing: FileSummary, fm: FileRefs, refs: string[]): FileSummary {
   const { exports: _e, imports: _i, refs: _r, sizeChars: _sc, lineCount: _lc, sizeBytes: _sb, ...rest } = existing;
@@ -384,6 +409,7 @@ function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig:
   const uniqueAbs = [...new Set([...files.new, ...files.modified, ...unanalyzedAbs])].filter(f => !isSummariesFile(f));
   const changedFilesCount = uniqueAbs.filter(abs => changedSet.has(abs)).length;
   const unique = uniqueAbs.map(abs => toRelative(abs, projectRoot));
+  const migratedBinaries = migrateLegacyBinarySizes(summaries, new Set(uniqueAbs), resolvedLocation, projectRoot);
 
   if (unique.length > 0) {
     const allProjectFiles = [...new Set([
@@ -406,6 +432,8 @@ function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig:
       }
       summaries.files.set(absPath, fileEntry);
     }
+    writeSummaries(knowledgeDir, summaries, projectRoot);
+  } else if (migratedBinaries) {
     writeSummaries(knowledgeDir, summaries, projectRoot);
   }
 
