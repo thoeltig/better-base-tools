@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-23T23:04:27.155Z",
+  "generated": "2026-12-23T23:21:57.513Z",
   "files": {
     ".claude-plugin/marketplace.json": {
       "sizeChars": 498,
@@ -1815,11 +1815,9 @@
       "role": "configuration"
     },
     "plugins/project-intel-tool/CHANGELOG.md": {
-      "sizeChars": 35795,
-      "lineCount": 422,
       "deleted": false,
       "path": "plugins/project-intel-tool/CHANGELOG.md",
-      "summary": "Version history of the project-intel-tool MCP plugin from 0.1.0 to 1.7.1 in Keep a Changelog format. Records changes to the scan engine, query scoring and staleness weights, sampling and subagent scan modes, the project-intel-analyst and explorer agents, hook and lock behaviour, and binary versus text file handling. Useful for tracing when a behaviour or config option was introduced or changed.",
+      "summary": "Version history of the project-intel-tool MCP plugin from 0.1.0 to 1.7.1 in Keep a Changelog format. Records features, renamed settings, schema changes and fixes, such as the 1.7.1 binary-size staleness fix, the 1.7.0 move of binaries out of batch files, and the 1.6.0 summaries lock. Also holds the release compare links.",
       "technologies": [
         "Markdown",
         "Keep a Changelog",
@@ -1827,17 +1825,18 @@
       ],
       "searchTags": [
         "release notes",
-        "history",
         "version history",
-        "fixes",
         "breaking changes",
         "migration",
-        "deprecated options"
+        "release history",
+        "changelog entries"
       ],
-      "lastUpdated": "2026-12-23T23:04:12.492Z",
-      "sizeCharsWhenAnalysed": 35795,
-      "lineCountWhenAnalysed": 422,
-      "role": "documentation"
+      "lastUpdated": "2026-12-23T23:21:57.512Z",
+      "sizeChars": 35904,
+      "lineCount": 422,
+      "role": "documentation",
+      "sizeCharsWhenAnalysed": 35904,
+      "lineCountWhenAnalysed": 422
     },
     "plugins/project-intel-tool/hooks/hooks.json": {
       "sizeChars": 514,
@@ -2541,26 +2540,23 @@
       "role": "implementation"
     },
     "plugins/project-intel-tool/scripts/lib/project-scanner.test.ts": {
-      "sizeChars": 7188,
-      "lineCount": 177,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/project-scanner.test.ts",
-      "summary": "Tests sub-knowledge discovery (direct children only, skipping node_modules and excluded paths) and scanProject behaviour. Covers dropping stale structural fields of changed files, byte size and delta reporting for binaries and text/binary transitions, releasing the summaries lock after a scan, and rejecting without writing when another live process holds the lock.",
+      "summary": "Node.js node:test suite for project-scanner. Covers discoverSubKnowledge boundary and ignore rules, and scanProject behaviour: dropping stale structural fields, binary byte sizes and byte deltas, text-to-binary transitions, migration of legacy 0/0 binaries, lock release, and rejection when another process holds the summaries lock.",
       "technologies": [
         "TypeScript",
         "node:test",
-        "Node.js fs"
+        "Node.js assert"
       ],
       "searchTags": [
-        "discoverSubKnowledge",
-        "lock timeout",
-        "analysisDelta",
-        "git cwd",
-        "integration"
+        "unit tests",
+        "regression tests",
+        "lock contention",
+        "binary files",
+        "fixtures",
+        "scanProject tests"
       ],
-      "lastUpdated": "2026-12-23T23:04:27.154Z",
-      "sizeCharsWhenAnalysed": 7188,
-      "lineCountWhenAnalysed": 177,
+      "lastUpdated": "2026-12-23T23:21:57.513Z",
       "imports": {
         "node:test": [
           "describe",
@@ -2601,30 +2597,32 @@
           "SUMMARIES_FILE"
         ]
       },
-      "role": "test"
+      "sizeChars": 8183,
+      "lineCount": 196,
+      "role": "test",
+      "sizeCharsWhenAnalysed": 8183,
+      "lineCountWhenAnalysed": 196
     },
     "plugins/project-intel-tool/scripts/lib/project-scanner.ts": {
-      "sizeChars": 17287,
-      "lineCount": 430,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/project-scanner.ts",
-      "summary": "Core scanning engine that detects new, modified and deleted files via git (ls-files and log) or filesystem mtime, honouring include and exclude paths, ignored build directories and nested .knowledge sub-projects. Rebuilds structural fields on every scan, computes analysisDelta size drift for changed analysed files, and holds the summaries lock across the read-modify-write in scanProject.",
+      "summary": "Core scanning engine that detects new, modified and deleted files via git (ls-files, log) or filesystem mtime, skipping ignored build dirs and nested .knowledge sub-projects. Rebuilds structural fields on each scan, computes analysisDelta drift for changed files, migrates legacy binary sizes, and holds the summaries lock across scanProject's read-modify-write.",
       "technologies": [
         "TypeScript",
-        "git",
-        "Node.js child_process",
-        "file locking"
+        "Node.js",
+        "Git"
       ],
       "searchTags": [
+        "file discovery",
         "change detection",
         "mtime",
-        "sub-knowledge discovery",
-        "analysis delta",
-        "scanProject"
+        "discoverSubKnowledge",
+        "aggregateSubKnowledgeStats",
+        "findKnowledgeDir",
+        "sub-project exclusion",
+        "binary size"
       ],
-      "lastUpdated": "2026-12-23T23:04:27.153Z",
-      "sizeCharsWhenAnalysed": 17287,
-      "lineCountWhenAnalysed": 430,
+      "lastUpdated": "2026-12-23T23:21:57.513Z",
       "exports": [
         "ScanResult",
         "discoverSubKnowledge",
@@ -2665,7 +2663,11 @@
           "releaseLock"
         ]
       },
-      "role": "implementation"
+      "sizeChars": 18893,
+      "lineCount": 458,
+      "role": "implementation",
+      "sizeCharsWhenAnalysed": 18893,
+      "lineCountWhenAnalysed": 458
     },
     "plugins/project-intel-tool/scripts/lib/query-aggregation.test.ts": {
       "sizeChars": 5533,
