@@ -23,8 +23,12 @@ after(() => rmSync(root, { recursive: true, force: true }));
 describe('binary files in scan', () => {
   it('buildFileMap does not parse binaries', () => {
     const map = buildFileMap(['a.ts', 'logo.png'], root, ['a.ts', 'logo.png', 'docs/guide.md']);
-    expect(map.get('logo.png')).toEqual({ imports: {}, exports: [], refs: [], sizeChars: 0, lineCount: 0, sizeBytes: PNG.length });
+    expect(map.get('logo.png')).toEqual({ imports: {}, exports: [], refs: [], sizeBytes: PNG.length });
     expect(map.get('a.ts')!.exports).toEqual(['a']);
+  });
+
+  it('buildFileMap stores no size for unreadable files', () => {
+    expect(buildFileMap(['missing.ts'], root).get('missing.ts')).toEqual({ imports: {}, exports: [], refs: [] });
   });
 
   it('batch file lists binaries without content in a trailing section', () => {

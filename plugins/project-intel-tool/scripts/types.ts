@@ -53,7 +53,7 @@ export interface FileSummary {
   lineCount?: number;
   sizeCharsWhenAnalysed?: number;
   lineCountWhenAnalysed?: number;
-  sizeBytes?: number; // non-text files only; their sizeChars and lineCount are 0
+  sizeBytes?: number; // non-text files only; text files have sizeChars and lineCount instead, unreadable files none of them
   sizeBytesWhenAnalysed?: number;
   analysisDelta?: string;
   deleted?: boolean;

@@ -3,14 +3,19 @@ import * as path from 'path';
 import { classifyFile, SNIFF_BYTES } from './filetype.js';
 import type { NonTextFileType } from './filetype.js';
 
-export interface FileRefs {
+interface FileStructure {
   imports: Record<string, string[]>; // key: resolved local path or package name, value: imported names
   exports: string[];                  // named exports / public type names
   refs: string[];                     // intra-project file mentions from non-import text (markdown links, bare refs)
-  sizeChars: number;
-  lineCount: number;
-  sizeBytes?: number; // non-text files only, which have no chars or lines to measure changes by
 }
+
+/** Chars and lines for text files, bytes for non-text files, no size for unreadable files. */
+type FileSize =
+  | { sizeChars: number; lineCount: number; sizeBytes?: undefined }
+  | { sizeBytes: number; sizeChars?: undefined; lineCount?: undefined }
+  | { sizeChars?: undefined; lineCount?: undefined; sizeBytes?: undefined };
+
+export type FileRefs = FileStructure & FileSize;
 
 const TS_JS_EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs']);
 const RESOLVE_EXTS = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.mjs'];
@@ -369,8 +374,8 @@ export function resolveCSImports(map: Map<string, FileRefs>, csContents: Map<str
 }
 
 /** Refs of a file without parseable text: unreadable or binary (images, PDF, Office, ...). */
-function emptyFileRefs(): FileRefs {
-  return { imports: {}, exports: [], refs: [], sizeChars: 0, lineCount: 0 };
+function emptyFileRefs(): FileStructure {
+  return { imports: {}, exports: [], refs: [] };
 }
 
 export type ClassifiedFile =

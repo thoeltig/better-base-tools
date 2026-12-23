@@ -11,17 +11,39 @@ const SCAN_LOCK_TIMEOUT_MS = 10_000;
 
 const signed = (n: number): string => `${n >= 0 ? '+' : ''}${n}`;
 
-/** Size drift since the last analysis; undefined when unchanged or without baseline. Bytes for non-text files, whose chars and lines are always 0. */
+/** Size drift since the last analysis, in bytes for non-text files; undefined when unchanged, unreadable or without baseline. */
 function analysisDeltaOf(fm: FileRefs, analysed: FileSummary): string | undefined {
-  if (fm.sizeBytes !== undefined && analysed.sizeBytesWhenAnalysed !== undefined) {
-    const deltaBytes = fm.sizeBytes - analysed.sizeBytesWhenAnalysed;
-    return deltaBytes !== 0 ? `${signed(deltaBytes)} bytes` : undefined;
+  const { sizeCharsWhenAnalysed: charsBefore, lineCountWhenAnalysed: linesBefore, sizeBytesWhenAnalysed: bytesBefore } = analysed;
+  if (fm.sizeBytes !== undefined) {
+    if (bytesBefore !== undefined) {
+      const deltaBytes = fm.sizeBytes - bytesBefore;
+      return deltaBytes !== 0 ? `${signed(deltaBytes)} bytes` : undefined;
+    }
+    // A 0/0 text baseline is how binaries were stored before sizeBytes existed
+    const wasText = charsBefore !== undefined && linesBefore !== undefined && (charsBefore > 0 || linesBefore > 0);
+    return wasText ? 'now binary' : undefined;
   }
-  if (analysed.sizeCharsWhenAnalysed === undefined || analysed.lineCountWhenAnalysed === undefined) return undefined;
-  const deltaLines = fm.lineCount - analysed.lineCountWhenAnalysed;
-  const deltaChars = fm.sizeChars - analysed.sizeCharsWhenAnalysed;
+  if (fm.sizeChars === undefined) return undefined;
+  if (charsBefore === undefined || linesBefore === undefined) return bytesBefore !== undefined ? 'now text' : undefined;
+  const deltaLines = fm.lineCount - linesBefore;
+  const deltaChars = fm.sizeChars - charsBefore;
   if (deltaLines === 0 && deltaChars === 0) return undefined;
   return `${signed(deltaLines)} lines ${signed(deltaChars)} chars`;
+}
+
+/** Entry with structure and size of the current content only; values of an older version are never kept. */
+function withCurrentStructure(existing: FileSummary, fm: FileRefs, refs: string[]): FileSummary {
+  const { exports: _e, imports: _i, refs: _r, sizeChars: _sc, lineCount: _lc, sizeBytes: _sb, ...rest } = existing;
+  const entry: FileSummary = { ...rest, deleted: false };
+  if (fm.exports.length > 0) entry.exports = fm.exports;
+  if (Object.keys(fm.imports).length > 0) entry.imports = fm.imports;
+  if (refs.length > 0) entry.refs = refs;
+  if (fm.sizeChars !== undefined) {
+    entry.sizeChars = fm.sizeChars;
+    entry.lineCount = fm.lineCount;
+  }
+  if (fm.sizeBytes !== undefined) entry.sizeBytes = fm.sizeBytes;
+  return entry;
 }
 
 export interface ScanResult {
@@ -374,26 +396,10 @@ function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig:
     for (let i = 0; i < unique.length; i++) {
       const relPath = unique[i]!;
       const absPath = uniqueAbs[i]!;
-      const fm = fileMap.get(relPath) ?? { imports: {}, exports: [], refs: [], sizeChars: 0, lineCount: 0 };
+      const fm: FileRefs = fileMap.get(relPath) ?? { imports: {}, exports: [], refs: [] };
       const existing = summaries.files.get(absPath) ?? {};
-      const refs = fm.refs.filter(r => r !== summariesRelPath);
-      const shouldComputeDelta = !!existing.summary && changedSet.has(absPath);
-      const fileEntry: FileSummary = {
-        ...existing,
-        sizeChars: fm.sizeChars,
-        lineCount: fm.lineCount,
-        deleted: false,
-      };
-      // Structural fields describe the current content only; never keep values from an older version
-      delete fileEntry.exports;
-      delete fileEntry.imports;
-      delete fileEntry.refs;
-      delete fileEntry.sizeBytes;
-      if (fm.exports.length > 0) fileEntry.exports = fm.exports;
-      if (Object.keys(fm.imports).length > 0) fileEntry.imports = fm.imports;
-      if (refs.length > 0) fileEntry.refs = refs;
-      if (fm.sizeBytes !== undefined) fileEntry.sizeBytes = fm.sizeBytes;
-      if (shouldComputeDelta) {
+      const fileEntry = withCurrentStructure(existing, fm, fm.refs.filter(r => r !== summariesRelPath));
+      if (existing.summary && changedSet.has(absPath)) {
         const delta = analysisDeltaOf(fm, existing);
         if (delta) fileEntry.analysisDelta = delta;
         else delete fileEntry.analysisDelta;

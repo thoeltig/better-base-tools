@@ -56,7 +56,7 @@ function topoLayers(graph: Map<string, Set<string>>): string[][] {
 
 function estimateTokens(filePath: string, fileMap: Map<string, FileRefs>, numContextFiles: number, charsPerToken: number): number {
   const refs = fileMap.get(filePath);
-  const contentTokens = refs ? Math.ceil(refs.sizeChars / charsPerToken) : 500;
+  const contentTokens = refs ? Math.ceil((refs.sizeChars ?? 0) / charsPerToken) : 500;
   return contentTokens + numContextFiles * 50 + 300; // 300 = response estimate per file
 }
 

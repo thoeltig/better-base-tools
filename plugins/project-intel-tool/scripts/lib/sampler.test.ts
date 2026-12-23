@@ -8,7 +8,7 @@ import type { SummariesData } from '../types.js';
 const TEST_ROOT = '.';
 const abs = (p: string) => toAbsReal(TEST_ROOT, p);
 
-function makeFileRefs(overrides: Partial<FileRefs> = {}): FileRefs {
+function makeFileRefs(overrides: Partial<Pick<FileRefs, 'imports' | 'exports' | 'refs'>> & { sizeChars?: number; lineCount?: number } = {}): FileRefs {
   return { imports: {}, exports: [], refs: [], sizeChars: 1000, lineCount: 40, ...overrides };
 }
 

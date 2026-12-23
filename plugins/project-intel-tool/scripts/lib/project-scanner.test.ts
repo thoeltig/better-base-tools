@@ -118,32 +118,39 @@ describe('scanProject', () => {
     expect(entry?.analysisDelta).not.toBe('stale delta');
   });
 
-  it('reports the byte delta of a changed binary file', async () => {
-    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
-    writeSummariesFile({
-      'logo.png': {
-        summary: 'logo', sizeCharsWhenAnalysed: 0, lineCountWhenAnalysed: 0, sizeBytesWhenAnalysed: 10,
-        lastUpdated: '2000-01-01T00:00:00.000Z',
-      },
-    });
-    fs.writeFileSync(path.join(root, 'logo.png'), png);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+  const old = { summary: 'kept', lastUpdated: '2000-01-01T00:00:00.000Z' };
 
+  async function scanChanged(file: string, entry: FileSummary, content: string | Buffer): Promise<FileSummary | undefined> {
+    writeSummariesFile({ [file]: entry });
+    fs.writeFileSync(path.join(root, file), content);
     await scanProject(root, kdir, DEFAULT_SCAN_CONFIG);
+    return getOrCreateSummaries(kdir, root).files.get(toAbsReal(root, file));
+  }
 
-    const entry = getOrCreateSummaries(kdir, root).files.get(toAbsReal(root, 'logo.png'));
+  it('stores only the byte size of a binary file and reports its byte delta', async () => {
+    const entry = await scanChanged('logo.png', { ...old, sizeChars: 0, lineCount: 0, sizeBytesWhenAnalysed: 10 }, png);
     expect(entry?.sizeBytes).toBe(40);
+    expect(entry?.sizeChars).toBeUndefined();
+    expect(entry?.lineCount).toBeUndefined();
     expect(entry?.analysisDelta).toBe('+30 bytes');
   });
 
-  it('drops the byte size of a file that is no longer binary', async () => {
-    writeSummariesFile({ 'a.ts': { ...staleEntry, sizeBytes: 40, sizeBytesWhenAnalysed: 40 } });
-    fs.writeFileSync(path.join(root, 'a.ts'), 'x');
+  it('reports a text file that became binary', async () => {
+    const entry = await scanChanged('logo.png', { ...old, sizeCharsWhenAnalysed: 1000, lineCountWhenAnalysed: 100 }, png);
+    expect(entry?.analysisDelta).toBe('now binary');
+  });
 
-    await scanProject(root, kdir, DEFAULT_SCAN_CONFIG);
-
-    const entry = getOrCreateSummaries(kdir, root).files.get(toAbsReal(root, 'a.ts'));
+  it('reports a binary file that became text and drops its byte size', async () => {
+    const entry = await scanChanged('a.ts', { ...old, sizeBytes: 40, sizeBytesWhenAnalysed: 40 }, 'x');
     expect(entry?.sizeBytes).toBeUndefined();
-    expect(entry?.analysisDelta).toBe('-99 lines -999 chars');
+    expect(entry?.sizeChars).toBe(1);
+    expect(entry?.analysisDelta).toBe('now text');
+  });
+
+  it('reports no delta for a binary with the 0/0 text baseline stored before sizeBytes existed', async () => {
+    const entry = await scanChanged('logo.png', { ...old, sizeCharsWhenAnalysed: 0, lineCountWhenAnalysed: 0 }, png);
+    expect(entry?.analysisDelta).toBeUndefined();
   });
 
   it('releases the summaries lock after scanning', async () => {

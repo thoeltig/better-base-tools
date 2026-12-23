@@ -93,7 +93,7 @@ describe('calculateConfidence', () => {
   });
 
   it('applies semantic staleness weight from bytes for binary files', () => {
-    const binary = { summary: 'logo image', sizeChars: 0, sizeCharsWhenAnalysed: 0, sizeBytesWhenAnalysed: 1000 };
+    const binary = { summary: 'logo image', sizeBytesWhenAnalysed: 1000 };
     const fresh = calculateConfidence(['logo'], 'img/a.png', { ...binary, sizeBytes: 1000 });
     const stale = calculateConfidence(['logo'], 'img/a.png', { ...binary, sizeBytes: 5000 });
     expect(fresh).toBeGreaterThan(stale);
@@ -321,7 +321,7 @@ describe('outputToFluentText', () => {
   });
 
   it('shows the byte size instead of lines and chars for binary files', () => {
-    const text = outputToFluentText({ results: [{ path: 'img/a.png', lineCount: 0, sizeChars: 0, sizeBytes: 40 }] });
+    const text = outputToFluentText({ results: [{ path: 'img/a.png', sizeBytes: 40 }] });
     expect(text).toContain('<!-- img/a.png (Bytes: 40) -->');
   });
 

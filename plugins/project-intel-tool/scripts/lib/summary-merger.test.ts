@@ -236,8 +236,12 @@ describe('mergeSamplingResults — byte baseline', () => {
     return getOrCreateSummaries(tmpDir, projectRoot).files.get(abs('img/logo.png'));
   }
 
-  it('takes the scanned byte size of a binary file as baseline', () => {
-    expect(mergeOver({ sizeChars: 0, lineCount: 0, sizeBytes: 40, analysisDelta: '+30 bytes' })?.sizeBytesWhenAnalysed).toBe(40);
+  it('takes the scanned byte size of a binary file as baseline and drops its text baseline', () => {
+    const entry = mergeOver({ sizeBytes: 40, sizeCharsWhenAnalysed: 1000, lineCountWhenAnalysed: 100, analysisDelta: 'now binary' });
+    expect(entry?.sizeBytesWhenAnalysed).toBe(40);
+    expect(entry?.sizeCharsWhenAnalysed).toBeUndefined();
+    expect(entry?.lineCountWhenAnalysed).toBeUndefined();
+    expect(entry?.analysisDelta).toBeUndefined();
   });
 
   it('drops the byte baseline of a file that is no longer binary', () => {
