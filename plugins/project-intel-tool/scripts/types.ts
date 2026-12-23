@@ -53,6 +53,8 @@ export interface FileSummary {
   lineCount?: number;
   sizeCharsWhenAnalysed?: number;
   lineCountWhenAnalysed?: number;
+  sizeBytes?: number; // non-text files only; their sizeChars and lineCount are 0
+  sizeBytesWhenAnalysed?: number;
   analysisDelta?: string;
   deleted?: boolean;
   lastUpdated?: string;
@@ -96,6 +98,7 @@ export interface SamplingBatch {
 export interface FluentFile {
   lineCount?: number;
   sizeChars?: number;
+  sizeBytes?: number;
   role?: string;
   summary?: string;
   analysisDelta?: string;

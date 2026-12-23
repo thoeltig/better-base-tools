@@ -4,9 +4,25 @@ import { execSync } from 'child_process';
 import { getOrCreateSummaries, writeSummaries, markFilesAsDeleted, isSummariesFile, toAbsReal } from './summary-merger.js';
 import { FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE, ScanConfig, SubKnowledgeRef, SummariesData } from '../types.js';
 import { buildFileMap } from './file-map.js';
+import type { FileRefs } from './file-map.js';
 import { acquireLockWithWait, releaseLock } from './lock.js';
 
 const SCAN_LOCK_TIMEOUT_MS = 10_000;
+
+const signed = (n: number): string => `${n >= 0 ? '+' : ''}${n}`;
+
+/** Size drift since the last analysis; undefined when unchanged or without baseline. Bytes for non-text files, whose chars and lines are always 0. */
+function analysisDeltaOf(fm: FileRefs, analysed: FileSummary): string | undefined {
+  if (fm.sizeBytes !== undefined && analysed.sizeBytesWhenAnalysed !== undefined) {
+    const deltaBytes = fm.sizeBytes - analysed.sizeBytesWhenAnalysed;
+    return deltaBytes !== 0 ? `${signed(deltaBytes)} bytes` : undefined;
+  }
+  if (analysed.sizeCharsWhenAnalysed === undefined || analysed.lineCountWhenAnalysed === undefined) return undefined;
+  const deltaLines = fm.lineCount - analysed.lineCountWhenAnalysed;
+  const deltaChars = fm.sizeChars - analysed.sizeCharsWhenAnalysed;
+  if (deltaLines === 0 && deltaChars === 0) return undefined;
+  return `${signed(deltaLines)} lines ${signed(deltaChars)} chars`;
+}
 
 export interface ScanResult {
   filesToScan: string[];
@@ -361,10 +377,7 @@ function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig:
       const fm = fileMap.get(relPath) ?? { imports: {}, exports: [], refs: [], sizeChars: 0, lineCount: 0 };
       const existing = summaries.files.get(absPath) ?? {};
       const refs = fm.refs.filter(r => r !== summariesRelPath);
-      const wasAnalyzed = !!existing.summary;
-      const hasChanged = changedSet.has(absPath);
-      const hasPriorMetrics = existing.sizeCharsWhenAnalysed !== undefined && existing.lineCountWhenAnalysed !== undefined;
-      const shouldComputeDelta = wasAnalyzed && hasChanged && hasPriorMetrics;
+      const shouldComputeDelta = !!existing.summary && changedSet.has(absPath);
       const fileEntry: FileSummary = {
         ...existing,
         sizeChars: fm.sizeChars,
@@ -375,16 +388,15 @@ function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig:
       delete fileEntry.exports;
       delete fileEntry.imports;
       delete fileEntry.refs;
+      delete fileEntry.sizeBytes;
       if (fm.exports.length > 0) fileEntry.exports = fm.exports;
       if (Object.keys(fm.imports).length > 0) fileEntry.imports = fm.imports;
       if (refs.length > 0) fileEntry.refs = refs;
+      if (fm.sizeBytes !== undefined) fileEntry.sizeBytes = fm.sizeBytes;
       if (shouldComputeDelta) {
-        delete fileEntry.analysisDelta;
-        const deltaLines = fm.lineCount - existing.lineCountWhenAnalysed!;
-        const deltaChars = fm.sizeChars - existing.sizeCharsWhenAnalysed!;
-        if (deltaLines !== 0 || deltaChars !== 0) {
-          fileEntry.analysisDelta = `${deltaLines >= 0 ? '+' : ''}${deltaLines} lines ${deltaChars >= 0 ? '+' : ''}${deltaChars} chars`;
-        }
+        const delta = analysisDeltaOf(fm, existing);
+        if (delta) fileEntry.analysisDelta = delta;
+        else delete fileEntry.analysisDelta;
       }
       summaries.files.set(absPath, fileEntry);
     }

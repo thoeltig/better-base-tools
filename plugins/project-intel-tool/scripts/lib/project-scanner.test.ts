@@ -118,6 +118,34 @@ describe('scanProject', () => {
     expect(entry?.analysisDelta).not.toBe('stale delta');
   });
 
+  it('reports the byte delta of a changed binary file', async () => {
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+    writeSummariesFile({
+      'logo.png': {
+        summary: 'logo', sizeCharsWhenAnalysed: 0, lineCountWhenAnalysed: 0, sizeBytesWhenAnalysed: 10,
+        lastUpdated: '2000-01-01T00:00:00.000Z',
+      },
+    });
+    fs.writeFileSync(path.join(root, 'logo.png'), png);
+
+    await scanProject(root, kdir, DEFAULT_SCAN_CONFIG);
+
+    const entry = getOrCreateSummaries(kdir, root).files.get(toAbsReal(root, 'logo.png'));
+    expect(entry?.sizeBytes).toBe(40);
+    expect(entry?.analysisDelta).toBe('+30 bytes');
+  });
+
+  it('drops the byte size of a file that is no longer binary', async () => {
+    writeSummariesFile({ 'a.ts': { ...staleEntry, sizeBytes: 40, sizeBytesWhenAnalysed: 40 } });
+    fs.writeFileSync(path.join(root, 'a.ts'), 'x');
+
+    await scanProject(root, kdir, DEFAULT_SCAN_CONFIG);
+
+    const entry = getOrCreateSummaries(kdir, root).files.get(toAbsReal(root, 'a.ts'));
+    expect(entry?.sizeBytes).toBeUndefined();
+    expect(entry?.analysisDelta).toBe('-99 lines -999 chars');
+  });
+
   it('releases the summaries lock after scanning', async () => {
     writeSummariesFile({ 'a.ts': staleEntry });
     fs.writeFileSync(path.join(root, 'a.ts'), 'x');

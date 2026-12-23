@@ -95,6 +95,8 @@ export function mergeSamplingResults(knowledgeDir: string, results: SamplingFile
 
     const newLineCount = result.lineCount ?? existing.lineCount;
     if(newLineCount !== undefined) entry.lineCountWhenAnalysed = newLineCount;
+    delete entry.sizeBytesWhenAnalysed;
+    if(existing.sizeBytes !== undefined) entry.sizeBytesWhenAnalysed = existing.sizeBytes;
 
     delete entry.analysisDelta;
     summaries.files.set(absPath, entry);

@@ -10,7 +10,7 @@ import {
   markFilesAsDeleted,
   toAbsReal,
 } from './summary-merger.js';
-import type { SummariesData } from '../types.js';
+import type { FileSummary, SummariesData } from '../types.js';
 
 let tmpDir: string;
 let projectRoot: string;
@@ -226,6 +226,22 @@ describe('mergeSamplingResults', () => {
     expect(entry?.summary).toBe('updated');
     expect(entry?.sizeChars).toBe(999);
     expect(entry?.refs).toEqual(['src/b.ts']);
+  });
+});
+
+describe('mergeSamplingResults — byte baseline', () => {
+  function mergeOver(entry: FileSummary): FileSummary | undefined {
+    writeSummaries(tmpDir, { generated: '', files: new Map([[abs('img/logo.png'), entry]]), subKnowledge: [] }, projectRoot);
+    mergeSamplingResults(tmpDir, [{ path: 'img/logo.png', summary: 'logo' }], projectRoot);
+    return getOrCreateSummaries(tmpDir, projectRoot).files.get(abs('img/logo.png'));
+  }
+
+  it('takes the scanned byte size of a binary file as baseline', () => {
+    expect(mergeOver({ sizeChars: 0, lineCount: 0, sizeBytes: 40, analysisDelta: '+30 bytes' })?.sizeBytesWhenAnalysed).toBe(40);
+  });
+
+  it('drops the byte baseline of a file that is no longer binary', () => {
+    expect(mergeOver({ sizeChars: 5, lineCount: 1, sizeBytesWhenAnalysed: 40 })?.sizeBytesWhenAnalysed).toBeUndefined();
   });
 });
 

@@ -23,7 +23,7 @@ after(() => rmSync(root, { recursive: true, force: true }));
 describe('binary files in scan', () => {
   it('buildFileMap does not parse binaries', () => {
     const map = buildFileMap(['a.ts', 'logo.png'], root, ['a.ts', 'logo.png', 'docs/guide.md']);
-    expect(map.get('logo.png')).toEqual({ imports: {}, exports: [], refs: [], sizeChars: 0, lineCount: 0 });
+    expect(map.get('logo.png')).toEqual({ imports: {}, exports: [], refs: [], sizeChars: 0, lineCount: 0, sizeBytes: PNG.length });
     expect(map.get('a.ts')!.exports).toEqual(['a']);
   });
 

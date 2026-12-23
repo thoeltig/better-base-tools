@@ -9,6 +9,7 @@ export interface FileRefs {
   refs: string[];                     // intra-project file mentions from non-import text (markdown links, bare refs)
   sizeChars: number;
   lineCount: number;
+  sizeBytes?: number; // non-text files only, which have no chars or lines to measure changes by
 }
 
 const TS_JS_EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs']);
@@ -400,7 +401,7 @@ export function buildFileMap(files: string[], projectRoot: string, allProjectFil
     try {
       const file = readFileClassified(absPath, filePath);
       if (!file.isText) {
-        map.set(filePath, emptyFileRefs());
+        map.set(filePath, { ...emptyFileRefs(), sizeBytes: file.sizeBytes });
         continue;
       }
       if (filePath.endsWith('.cs')) csContents.set(filePath, file.content);
