@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-23
+
 ### Fixed
 
 - **Changed binary files never showed as stale** — binaries were stored with 0 chars and 0 lines, so a changed image got no `analysisDelta` and its old summary ranked as if it were current. Text files now store `sizeChars`/`lineCount`, binaries only `sizeBytes`/`sizeBytesWhenAnalysed`, and unreadable files no size at all instead of a fake 0. The delta of a binary reads `+N bytes`, a file that switched type gets `now binary` or `now text`, and query weights binaries by byte size and shows `(Bytes: N)` instead of lines and chars (`lib/file-map.ts`, `lib/project-scanner.ts`, `lib/summary-merger.ts`, `lib/query-engine.ts`). Binaries analysed before this change get a byte baseline on their next analysis.
