@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-23T22:56:28.105Z",
+  "generated": "2026-12-23T23:04:27.155Z",
   "files": {
     ".claude-plugin/marketplace.json": {
       "sizeChars": 498,
@@ -1727,20 +1727,21 @@
       "lineCount": 14,
       "deleted": false,
       "path": "plugins/project-intel-tool/.claude-plugin/plugin.json",
-      "summary": "Plugin manifest for project-intel-tool version 1.7.0. Declares the name and description of the plugin as a reconnaissance system that queries project knowledge before file exploration, plus author, homepage, repository, MIT license, keywords, and an empty dependency list. Read by the Claude Code plugin loader.",
+      "summary": "Plugin manifest for project-intel-tool v1.7.1 by Thore Höltig, MIT licensed, with homepage and repository links and discovery keywords. Declares no dependencies. Describes the tool as a reconnaissance system to query before blind file exploration, which keeps context free of irrelevant reads.",
       "technologies": [
         "JSON",
-        "Claude Code plugin"
+        "Claude Code plugin",
+        "MIT license"
       ],
       "searchTags": [
         "manifest",
         "plugin metadata",
         "version",
         "keywords",
-        "license",
-        "marketplace"
+        "homepage",
+        "reconnaissance"
       ],
-      "lastUpdated": "2026-12-21T02:56:34.427Z",
+      "lastUpdated": "2026-12-23T23:04:12.492Z",
       "sizeCharsWhenAnalysed": 741,
       "lineCountWhenAnalysed": 14,
       "role": "configuration"
@@ -1814,28 +1815,29 @@
       "role": "configuration"
     },
     "plugins/project-intel-tool/CHANGELOG.md": {
-      "sizeChars": 35679,
-      "lineCount": 421,
+      "sizeChars": 35795,
+      "lineCount": 422,
       "deleted": false,
       "path": "plugins/project-intel-tool/CHANGELOG.md",
-      "summary": "Version history of project-intel-tool from 0.1.0 to 1.7.0. Covers the move from a CLI to an MCP server, the sampling and subagent scan flow, query scoring and verbosity options, nested sub-project knowledge aggregation, lock and concurrency fixes, hook refactors, and the handling of binary files in batch files.",
+      "summary": "Version history of the project-intel-tool MCP plugin from 0.1.0 to 1.7.1 in Keep a Changelog format. Records changes to the scan engine, query scoring and staleness weights, sampling and subagent scan modes, the project-intel-analyst and explorer agents, hook and lock behaviour, and binary versus text file handling. Useful for tracing when a behaviour or config option was introduced or changed.",
       "technologies": [
         "Markdown",
-        "Keep a Changelog"
+        "Keep a Changelog",
+        "Semantic Versioning"
       ],
       "searchTags": [
         "release notes",
+        "history",
         "version history",
-        "changes",
         "fixes",
-        "semantic versioning",
-        "project-intel"
+        "breaking changes",
+        "migration",
+        "deprecated options"
       ],
-      "lastUpdated": "2026-12-21T02:56:34.428Z",
-      "sizeCharsWhenAnalysed": 34724,
-      "lineCountWhenAnalysed": 414,
-      "role": "documentation",
-      "analysisDelta": "+7 lines +955 chars"
+      "lastUpdated": "2026-12-23T23:04:12.492Z",
+      "sizeCharsWhenAnalysed": 35795,
+      "lineCountWhenAnalysed": 422,
+      "role": "documentation"
     },
     "plugins/project-intel-tool/hooks/hooks.json": {
       "sizeChars": 514,
@@ -1908,55 +1910,54 @@
       "lineCount": 365,
       "deleted": false,
       "path": "plugins/project-intel-tool/README.md",
-      "summary": "Documentation for the project-intel-tool MCP server, which maintains a persistent structural and semantic map of a project. Covers the two-layer data model (file map plus AI summaries), the session-start hook, the query, scan and submit_analysis tools, subagent versus MCP sampling scan modes, scoring weights, staleness handling, configuration variables and batch read capacity limits.",
+      "summary": "Main documentation for project-intel-tool, an MCP server that keeps a persistent structural and semantic map of a project in .knowledge/summaries.json. Covers the two-layer data model, session start hook, query and scan tools, subagent and sampling scan modes, the analyst and explorer agents, scoring weights, configuration variables, read capacity checks, and troubleshooting.",
       "technologies": [
         "Model Context Protocol",
         "Node.js",
-        "Markdown"
+        "Claude Code",
+        "Haiku"
       ],
       "searchTags": [
-        "project-intel",
-        "knowledge base",
-        "session start hook",
-        "scoring weights",
-        "troubleshooting",
-        "environment variables",
+        "usage guide",
+        "configuration reference",
+        "design decisions",
         "token savings",
-        "batch_read capacity"
+        "installation",
+        "setup",
+        "troubleshooting",
+        "staleness"
       ],
-      "lastUpdated": "2026-12-21T02:56:29.626Z",
-      "sizeCharsWhenAnalysed": 30506,
+      "lastUpdated": "2026-12-23T23:04:12.493Z",
+      "sizeCharsWhenAnalysed": 30606,
       "lineCountWhenAnalysed": 365,
-      "role": "documentation",
       "refs": [
         "LICENSE"
       ],
-      "analysisDelta": "+0 lines +100 chars"
+      "role": "documentation"
     },
     "plugins/project-intel-tool/scripts/index.ts": {
       "sizeChars": 19451,
       "lineCount": 452,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/index.ts",
-      "summary": "Entry point of the project-intel MCP server (stdio transport, version 1.7.0). Registers the scan, query and submit_analysis tools with zod schemas, reads configuration from env vars and CLI args, resolves the project root from MCP roots, and handles shutdown, lock release and progress notifications. In subagent mode scan writes batch files and submit_analysis is registered; in sampling mode scan runs MCP sampling inline.",
+      "summary": "Entry point of the project-intel-mcp-server (v1.7.1), a stdio MCP server. Registers the scan tool, which writes batch files for subagent analysis or runs MCP sampling when enabled, the submit_analysis tool for subagent results (subagent mode only), and the query tool. Reads config from env vars and CLI args, takes the project root from MCP roots, and handles shutdown and lock release.",
       "technologies": [
         "TypeScript",
-        "Node.js",
         "MCP SDK",
-        "zod"
+        "Zod",
+        "stdio transport"
       ],
       "searchTags": [
-        "stdio transport",
-        "server bootstrap",
+        "server entry",
+        "McpServer",
         "roots",
-        "tool registration",
+        "registerTool",
         "shutdown",
-        "progress notifications"
+        "feature flags"
       ],
-      "lastUpdated": "2026-12-21T02:56:29.627Z",
+      "lastUpdated": "2026-12-23T23:04:27.154Z",
       "sizeCharsWhenAnalysed": 19451,
       "lineCountWhenAnalysed": 452,
-      "role": "executable",
       "imports": {
         "@modelcontextprotocol/sdk": [
           "McpServer",
@@ -2035,7 +2036,8 @@
           "parseConfigArg",
           "parseConfigArgRecord"
         ]
-      }
+      },
+      "role": "executable"
     },
     "plugins/project-intel-tool/scripts/lib/analysis-batch.ts": {
       "sizeChars": 912,
@@ -2084,23 +2086,22 @@
       "lineCount": 70,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/binary-files.test.ts",
-      "summary": "Node test suite for binary handling end to end. Checks that buildFileMap returns empty refs for PNG and PDF files even when they contain path-like text, that batch files list binaries in a trailing content-free section without leaking bytes, that binary-only batches are still written, and that sampling prompts tell the model to summarise binaries from path and type only.",
+      "summary": "Tests binary file handling end to end. buildFileMap stores only the byte size of a PNG without parsing text markers inside it, unreadable files get empty refs, batch files list binaries as content-free entries in a trailing section, and sampling prompts tell the model to summarise binaries from path and type alone.",
       "technologies": [
         "TypeScript",
         "node:test",
-        "MCP SDK types"
+        "Node.js fs"
       ],
       "searchTags": [
-        "fixtures",
-        "temporary directory",
-        "binary marker",
-        "regression",
-        "sampling prompt"
+        "PNG",
+        "PDF",
+        "non-text files",
+        "content leakage",
+        "batch file"
       ],
-      "lastUpdated": "2026-12-21T02:56:29.628Z",
-      "role": "test",
-      "sizeCharsWhenAnalysed": 3538,
-      "lineCountWhenAnalysed": 66,
+      "lastUpdated": "2026-12-23T23:04:27.154Z",
+      "sizeCharsWhenAnalysed": 3723,
+      "lineCountWhenAnalysed": 70,
       "exports": [
         "a"
       ],
@@ -2138,7 +2139,7 @@
           "McpServer"
         ]
       },
-      "analysisDelta": "+4 lines +185 chars"
+      "role": "test"
     },
     "plugins/project-intel-tool/scripts/lib/config-check.test.ts": {
       "sizeChars": 6115,
@@ -2343,24 +2344,23 @@
       "lineCount": 421,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/file-map.ts",
-      "summary": "Parses source files to build the structural file map: imports, exports, intra-project refs, sizeChars and lineCount. Handles TypeScript/JavaScript static, dynamic and require imports with .js to .ts resolution, C# using directives with namespace-based cross-file resolution, and path or markdown-link mentions in text files. Binary and unreadable files get empty refs. buildFileMap is the entry point.",
+      "summary": "Builds the structural file map for analysis. Parses TypeScript/JavaScript static, dynamic and require imports with .js to .ts resolution, exports, C# using, namespace and public member declarations with namespace-based cross-file resolution, and path or markdown-link mentions in text files. Binary and unreadable files get empty refs, with binaries recording only their byte size. buildFileMap is the entry point.",
       "technologies": [
         "TypeScript",
+        "Node.js fs/path",
         "C#",
-        "Regex parsing"
+        "regex parsing"
       ],
       "searchTags": [
-        "dependency graph",
-        "ESM resolution",
-        "using directives",
-        "markdown links",
-        "import graph",
-        "public members"
+        "import resolution",
+        "dependency extraction",
+        "sizeChars lineCount",
+        "static analysis",
+        "readFileClassified"
       ],
-      "lastUpdated": "2026-12-21T02:56:29.627Z",
-      "sizeCharsWhenAnalysed": 16232,
-      "lineCountWhenAnalysed": 415,
-      "role": "implementation",
+      "lastUpdated": "2026-12-23T23:04:27.152Z",
+      "sizeCharsWhenAnalysed": 16584,
+      "lineCountWhenAnalysed": 421,
       "exports": [
         "FileRefs",
         "parseFileRefs",
@@ -2385,7 +2385,7 @@
         ],
         "module": []
       },
-      "analysisDelta": "+6 lines +352 chars"
+      "role": "implementation"
     },
     "plugins/project-intel-tool/scripts/lib/filetype.test.ts": {
       "sizeChars": 3691,
@@ -2545,21 +2545,22 @@
       "lineCount": 177,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/project-scanner.test.ts",
-      "summary": "Unit tests for project-scanner.ts using Node.js test runner. Tests sub-knowledge discovery (boundaries, ignored directories, exclusions), file change detection, structural field cleanup on modified files, lock release, and lock rejection when held by live process.",
+      "summary": "Tests sub-knowledge discovery (direct children only, skipping node_modules and excluded paths) and scanProject behaviour. Covers dropping stale structural fields of changed files, byte size and delta reporting for binaries and text/binary transitions, releasing the summaries lock after a scan, and rejecting without writing when another live process holds the lock.",
       "technologies": [
         "TypeScript",
-        "Node.js test runner"
+        "node:test",
+        "Node.js fs"
       ],
       "searchTags": [
-        "testing",
-        "scanning",
-        "fixtures",
-        "git"
+        "discoverSubKnowledge",
+        "lock timeout",
+        "analysisDelta",
+        "git cwd",
+        "integration"
       ],
-      "lastUpdated": "2026-10-03T21:12:06.124Z",
-      "sizeCharsWhenAnalysed": 5374,
-      "lineCountWhenAnalysed": 142,
-      "role": "test",
+      "lastUpdated": "2026-12-23T23:04:27.154Z",
+      "sizeCharsWhenAnalysed": 7188,
+      "lineCountWhenAnalysed": 177,
       "imports": {
         "node:test": [
           "describe",
@@ -2600,29 +2601,30 @@
           "SUMMARIES_FILE"
         ]
       },
-      "analysisDelta": "+35 lines +1814 chars"
+      "role": "test"
     },
     "plugins/project-intel-tool/scripts/lib/project-scanner.ts": {
       "sizeChars": 17287,
       "lineCount": 430,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/project-scanner.ts",
-      "summary": "Core scanning engine detecting new/modified/deleted files via git log or filesystem mtime. Builds dependency metadata and discovers nested .knowledge directories. Holds summaries lock across read-modify-write to prevent parallel overwrites. Computes analysis deltas, rebuilds structural fields (exports/imports/refs) on every scan.",
+      "summary": "Core scanning engine that detects new, modified and deleted files via git (ls-files and log) or filesystem mtime, honouring include and exclude paths, ignored build directories and nested .knowledge sub-projects. Rebuilds structural fields on every scan, computes analysisDelta size drift for changed analysed files, and holds the summaries lock across the read-modify-write in scanProject.",
       "technologies": [
         "TypeScript",
-        "Node.js",
-        "git"
+        "git",
+        "Node.js child_process",
+        "file locking"
       ],
       "searchTags": [
-        "scanning",
-        "file-detection",
-        "metadata",
-        "git-integration"
+        "change detection",
+        "mtime",
+        "sub-knowledge discovery",
+        "analysis delta",
+        "scanProject"
       ],
-      "lastUpdated": "2026-10-03T21:12:06.124Z",
-      "sizeCharsWhenAnalysed": 16242,
-      "lineCountWhenAnalysed": 412,
-      "role": "implementation",
+      "lastUpdated": "2026-12-23T23:04:27.153Z",
+      "sizeCharsWhenAnalysed": 17287,
+      "lineCountWhenAnalysed": 430,
       "exports": [
         "ScanResult",
         "discoverSubKnowledge",
@@ -2663,7 +2665,7 @@
           "releaseLock"
         ]
       },
-      "analysisDelta": "+18 lines +1045 chars"
+      "role": "implementation"
     },
     "plugins/project-intel-tool/scripts/lib/query-aggregation.test.ts": {
       "sizeChars": 5533,
@@ -2720,21 +2722,21 @@
       "lineCount": 349,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/query-engine.test.ts",
-      "summary": "Comprehensive unit tests for query engine covering calculateConfidence (path/summary/export/import/tag/role/tech scoring), generateQueryOutput (flat/grouped/fallback formatting), and outputToFluentText (HTML comment rendering with metadata). Tests semantic staleness weighting, path ranking hierarchy (exact > suffix > folder > substring), and verbosity levels.",
+      "summary": "Unit tests for query ranking and output. Covers calculateConfidence field weights and path match tiers (exact, file name, folder subpath, substring), staleness weighting for text and binary files, flat and grouped output shaping with fallback to flat, folder score ordering with deduplicated technologies, and fluent text rendering per verbosity level.",
       "technologies": [
-        "node:test",
-        "TypeScript"
+        "TypeScript",
+        "node:test"
       ],
       "searchTags": [
-        "unit tests",
-        "confidence scoring",
-        "output formatting",
-        "verbosity levels"
+        "ranking tests",
+        "verbosity",
+        "grouped format",
+        "fluent output",
+        "scoring"
       ],
-      "lastUpdated": "2026-10-05T15:55:13.784Z",
-      "sizeCharsWhenAnalysed": 13370,
-      "lineCountWhenAnalysed": 317,
-      "role": "test",
+      "lastUpdated": "2026-12-23T23:04:27.155Z",
+      "sizeCharsWhenAnalysed": 15217,
+      "lineCountWhenAnalysed": 349,
       "imports": {
         "node:test": [
           "describe",
@@ -2752,28 +2754,29 @@
           "ScoredFileSummary"
         ]
       },
-      "analysisDelta": "+32 lines +1847 chars"
+      "role": "test"
     },
     "plugins/project-intel-tool/scripts/lib/query-engine.ts": {
       "sizeChars": 10354,
       "lineCount": 212,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/query-engine.ts",
-      "summary": "Core search and ranking engine for file summaries with recursive sub-knowledge aggregation. Implements query() for full-text search across nested knowledge bases, calculateConfidence() for multi-field ranking (path, summary, exports, imports, refs, technologies), and output formatting (flat/grouped/fluent text). Applies semantic staleness weighting based on file change delta.",
+      "summary": "Search and ranking engine over file summaries, recursively aggregating nested sub-knowledge bases. query scores keywords across path, summary, searchTags, exports, imports, refs, technologies and role, weighting semantic fields by size drift and ranking path matches as exact, file name, folder or substring. Formats results as flat or grouped and renders fluent text at full, structure or semantic verbosity.",
       "technologies": [
         "TypeScript",
-        "recursive aggregation"
+        "Node.js path",
+        "ranking"
       ],
       "searchTags": [
-        "search engine",
-        "ranking algorithm",
         "confidence scoring",
-        "sub-knowledge aggregation"
+        "staleness weighting",
+        "grouped output",
+        "fluent text",
+        "calculateConfidence"
       ],
-      "lastUpdated": "2026-10-05T15:55:13.783Z",
-      "sizeCharsWhenAnalysed": 9778,
-      "lineCountWhenAnalysed": 205,
-      "role": "implementation",
+      "lastUpdated": "2026-12-23T23:04:27.153Z",
+      "sizeCharsWhenAnalysed": 10354,
+      "lineCountWhenAnalysed": 212,
       "exports": [
         "query",
         "generateQueryOutput",
@@ -2811,7 +2814,7 @@
           "VerbosityType"
         ]
       },
-      "analysisDelta": "+7 lines +576 chars"
+      "role": "implementation"
     },
     "plugins/project-intel-tool/scripts/lib/query-keywords.test.ts": {
       "sizeChars": 2306,
@@ -2876,20 +2879,21 @@
       "lineCount": 157,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/sampler.test.ts",
-      "summary": "Test suite for batching and context building (buildSamplingBatches). Validates file dependency ordering via topological sort, cohesion-based component clustering, circular dependency handling, context file inclusion from already-summarized deps, token budget enforcement across batches, and completeness (all files appear exactly once). 15+ test cases.",
+      "summary": "Unit tests for buildSamplingBatches. Covers dependency-first ordering within a batch, chains kept in one cohesion component, safety with circular dependencies, exclusion of already-analysed files from scan-set dependencies, context summaries for analysed dependencies while skipping deleted ones, and token budget splitting and packing.",
       "technologies": [
         "TypeScript",
-        "Node.js test"
+        "node:test"
       ],
       "searchTags": [
-        "batch tests",
-        "dependency tests",
-        "context tests"
+        "batch packing",
+        "topological order",
+        "cohesion",
+        "context files",
+        "token budget"
       ],
-      "lastUpdated": "2026-06-29T23:40:16.367Z",
-      "sizeCharsWhenAnalysed": 6839,
+      "lastUpdated": "2026-12-23T23:04:27.155Z",
+      "sizeCharsWhenAnalysed": 6922,
       "lineCountWhenAnalysed": 157,
-      "role": "test",
       "imports": {
         "node:test": [
           "describe",
@@ -2911,31 +2915,31 @@
           "SummariesData"
         ]
       },
-      "analysisDelta": "+0 lines +83 chars"
+      "role": "test"
     },
     "plugins/project-intel-tool/scripts/lib/sampler.ts": {
       "sizeChars": 14871,
       "lineCount": 383,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/sampler.ts",
-      "summary": "Turns scan results into AI analysis work. Builds an intra-scan dependency graph, groups files into cohesion components with union-find, topologically sorts them and packs them into token-budgeted batches with context summaries of already analysed dependencies. Generates the analysis prompt with text files inlined and binary files listed as content-free entries, writes batch-N.txt files for subagent mode, and runs MCP sampling requests in sampling mode.",
+      "summary": "Turns scan results into AI analysis work. Builds an intra-scan dependency graph, groups files into cohesion components with union-find, topologically sorts them and packs them into token-budgeted batches with summaries of analysed dependencies as context. Builds the analysis prompt with text files inlined and binaries listed content-free, writes batch-N.txt files for subagent mode, and runs MCP sampling requests in sampling mode.",
       "technologies": [
         "TypeScript",
         "MCP SDK",
-        "Topological sort"
+        "union-find",
+        "topological sort"
       ],
       "searchTags": [
         "batching",
         "token budget",
-        "union-find",
         "prompt generation",
-        "subagent workflow",
-        "sampling createMessage"
+        "sampling/createMessage",
+        "batch-N.txt",
+        "subagent"
       ],
-      "lastUpdated": "2026-12-21T02:56:29.627Z",
-      "sizeCharsWhenAnalysed": 14864,
+      "lastUpdated": "2026-12-23T23:04:27.154Z",
+      "sizeCharsWhenAnalysed": 14871,
       "lineCountWhenAnalysed": 383,
-      "role": "implementation",
       "exports": [
         "buildSamplingBatches",
         "SamplerLog",
@@ -2975,27 +2979,28 @@
           "McpServer"
         ]
       },
-      "analysisDelta": "+0 lines +7 chars"
+      "role": "implementation"
     },
     "plugins/project-intel-tool/scripts/lib/summary-merger.test.ts": {
       "sizeChars": 13077,
       "lineCount": 311,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/summary-merger.test.ts",
-      "summary": "Test suite for summaries persistence (getOrCreateSummaries, writeSummaries, mergeSamplingResults, markFilesAsDeleted). Validates path normalization (./ and backslash prefixes), collision resolution (non-deleted over deleted, fresher timestamps), JSON round-tripping, sorted output for stable diffs, field preservation on updates, deleted flag lifecycle, and partial merges.",
+      "summary": "Node test-runner unit tests for summary-merger. Covers path key normalization on load (./ prefix and backslashes), duplicate key resolution favouring non-deleted and newer entries, round-trip writes with relative sorted keys and omitted empty subKnowledge, mergeSamplingResults preserving existing fields and clearing deleted flags, byte baselines for binaries, and soft deletion via markFilesAsDeleted.",
       "technologies": [
         "TypeScript",
-        "Node.js test"
+        "node:test",
+        "Node.js fs"
       ],
       "searchTags": [
-        "persistence tests",
-        "json tests",
-        "path normalization tests"
+        "unit tests",
+        "summaries.json",
+        "soft delete",
+        "regression"
       ],
-      "lastUpdated": "2026-06-29T23:40:16.367Z",
-      "sizeCharsWhenAnalysed": 11945,
-      "lineCountWhenAnalysed": 291,
-      "role": "test",
+      "lastUpdated": "2026-12-23T23:04:27.154Z",
+      "sizeCharsWhenAnalysed": 13077,
+      "lineCountWhenAnalysed": 311,
       "imports": {
         "node:test": [
           "describe",
@@ -3027,14 +3032,14 @@
           "SummariesData"
         ]
       },
-      "analysisDelta": "+20 lines +1132 chars"
+      "role": "test"
     },
     "plugins/project-intel-tool/scripts/lib/summary-merger.ts": {
       "sizeChars": 4631,
       "lineCount": 117,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/lib/summary-merger.ts",
-      "summary": "Persists file summaries to .knowledge/summaries.json. Provides getOrCreateSummaries with absolute path normalization and duplicate resolution, writeSummaries as pretty-printed JSON written via temp file and rename, mergeSamplingResults which stores AI results and resets size and line baselines, and markFilesAsDeleted for soft deletion. Handles Windows and POSIX path separators.",
+      "summary": "Persists file summaries to .knowledge/summaries.json. Loads summaries with absolute real-path key normalization and duplicate resolution, writes pretty-printed sorted JSON via temp file and rename, merges AI sampling or submit_analysis results while resetting size and line baselines, and soft-deletes files via a deleted flag. Handles Windows and POSIX path separators.",
       "technologies": [
         "TypeScript",
         "Node.js fs",
@@ -3042,16 +3047,14 @@
       ],
       "searchTags": [
         "persistence",
-        "atomic write",
-        "soft delete",
-        "path normalization",
-        "baseline",
-        "summaries storage"
+        "summaries storage",
+        "markFilesAsDeleted",
+        "writeSummaries",
+        "path normalization"
       ],
-      "lastUpdated": "2026-12-21T02:56:29.626Z",
-      "sizeCharsWhenAnalysed": 4410,
-      "lineCountWhenAnalysed": 114,
-      "role": "implementation",
+      "lastUpdated": "2026-12-23T23:04:27.153Z",
+      "sizeCharsWhenAnalysed": 4631,
+      "lineCountWhenAnalysed": 117,
       "exports": [
         "isSummariesFile",
         "toAbsReal",
@@ -3078,26 +3081,33 @@
           "SummariesDataStorage"
         ]
       },
-      "analysisDelta": "+3 lines +221 chars"
+      "role": "implementation"
     },
     "plugins/project-intel-tool/scripts/package-lock.json": {
       "sizeChars": 65818,
       "lineCount": 1573,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/package-lock.json",
-      "summary": "npm lockfile (v3) for the project-intel-mcp-server scripts package, pinning the resolved dependency tree: @modelcontextprotocol/sdk 1.30.0 and zod 4.5.4 at runtime, plus TypeScript 7.0.2 and @types/node 24.13.3 for development. Requires Node.js 20 or newer. Generated by npm, not edited by hand.",
+      "summary": "npm lockfile (lockfileVersion 3) for the project-intel-mcp-server 1.7.1 package. Pins the exact resolved versions and integrity hashes of all runtime dependencies, chiefly @modelcontextprotocol/sdk 1.30.0 and zod 4.5.4, plus their transitive packages (express 5, hono, ajv, jose). Dev dependencies are typescript 7.0.2 and @types/node 24.13.3, with per-platform optional TypeScript native binaries. Requires Node.js 20 or later. Ensures reproducible installs of the MCP server.",
       "technologies": [
         "npm",
         "Node.js",
-        "JSON"
+        "TypeScript",
+        "Model Context Protocol SDK",
+        "Zod"
       ],
       "searchTags": [
-        "dependency lock",
+        "lockfile",
+        "dependency pinning",
         "integrity hashes",
+        "package-lock",
+        "transitive dependencies",
         "reproducible install",
-        "transitive dependencies"
+        "express",
+        "hono",
+        "ajv"
       ],
-      "lastUpdated": "2026-12-21T02:56:29.628Z",
+      "lastUpdated": "2026-12-23T23:04:12.172Z",
       "sizeCharsWhenAnalysed": 65818,
       "lineCountWhenAnalysed": 1573,
       "role": "build"
@@ -3107,23 +3117,30 @@
       "lineCount": 48,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/package.json",
-      "summary": "npm manifest for the project-intel-mcp-server package in the plugin scripts folder. Declares the ESM module type, the bin entry dist/index.js, and scripts for build (tsc), test (compiles tests and runs node --test with a custom reporter), typecheck and the MCP inspector. Depends on @modelcontextprotocol/sdk and zod; requires Node.js 20 or newer.",
+      "summary": "npm manifest for the project-intel-mcp-server package (v1.7.1, MIT), the Model Context Protocol server behind the project-intel tool. It is an ES module whose binary entry is dist/index.js, built from TypeScript. Scripts: build (tsc), test (compiles tsconfig.tests.json and runs node:test on dist-tests), typecheck, test:watch and inspect (MCP inspector). Runtime deps are @modelcontextprotocol/sdk and zod; requires Node.js 20 or later.",
       "technologies": [
         "npm",
         "TypeScript",
-        "Node.js"
+        "Node.js",
+        "Model Context Protocol SDK",
+        "Zod"
       ],
       "searchTags": [
-        "package metadata",
+        "package manifest",
         "npm scripts",
-        "bin entry",
-        "MCP inspector",
-        "build configuration"
+        "build script",
+        "test script",
+        "MCP server",
+        "project-intel",
+        "dist/index.js",
+        "ES module",
+        "inspector",
+        "node test runner"
       ],
-      "lastUpdated": "2026-12-21T02:56:29.628Z",
+      "lastUpdated": "2026-12-23T23:04:12.172Z",
       "sizeCharsWhenAnalysed": 1612,
       "lineCountWhenAnalysed": 48,
-      "role": "build"
+      "role": "configuration"
     },
     "plugins/project-intel-tool/scripts/sessionstart-knowledge-check.ts": {
       "sizeChars": 4513,
@@ -3305,23 +3322,22 @@
       "lineCount": 188,
       "deleted": false,
       "path": "plugins/project-intel-tool/scripts/types.ts",
-      "summary": "Central type definitions and constants for the project-intel system. Exports Zod-validated schemas for FileSummary, SummariesData, SamplingBatch, and MCP tool contracts. Defines enums for format/role/verbosity types, token budgets, environment variable names, configuration schemas, and output interfaces for queries and analysis submissions.",
+      "summary": "Central type definitions and constants for the project-intel plugin. Defines Zod schemas for MCP tool content and analysis submission, the FileSummary and SummariesData shapes persisted to summaries.json, sampling batch and query output interfaces, role and format enums, token budgets, scan config defaults and environment variable names.",
       "technologies": [
         "TypeScript",
-        "Zod",
-        "MCP"
+        "Zod"
       ],
       "searchTags": [
         "schemas",
         "constants",
-        "enums",
-        "interfaces",
-        "type contracts"
+        "FileRole",
+        "ScanConfig",
+        "SamplingBatch",
+        "environment variables"
       ],
-      "lastUpdated": "2026-09-05T00:31:05.838Z",
-      "sizeCharsWhenAnalysed": 5548,
-      "lineCountWhenAnalysed": 185,
-      "role": "configuration",
+      "lastUpdated": "2026-12-23T23:04:27.152Z",
+      "sizeCharsWhenAnalysed": 5732,
+      "lineCountWhenAnalysed": 188,
       "exports": [
         "KNOWLEDGE_DIRECTORY",
         "BATCHES_DIRECTORY",
@@ -3370,7 +3386,7 @@
           "z"
         ]
       },
-      "analysisDelta": "+3 lines +184 chars"
+      "role": "implementation"
     },
     "README.md": {
       "sizeChars": 6040,
