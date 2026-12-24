@@ -42,7 +42,7 @@ const distPath = path.join(pluginRoot, 'scripts', 'dist', scriptName + '.js');
 if (!fs.existsSync(distPath)) {
   reportProblem(
     'Hook script is not built. Run the following to fix:\n' +
-    '  cd ' + path.join(pluginRoot, 'scripts') + ' && npm install && npm run build'
+    '  cd ' + path.join(pluginRoot, 'scripts') + ' && npm ci && npm run build'
   );
   process.exit(0);
 }

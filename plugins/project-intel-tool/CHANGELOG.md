@@ -7,6 +7,27 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-24
+
+### Changed
+
+- **Node.js 22.24.0 or later is required** — `engines` was `>=20`, and Node 20 is end of life. `scripts/.npmrc` sets `engine-strict=true`, so npm refuses to install on an older Node instead of warning (`scripts/package.json`, `scripts/.npmrc`, `README.md`).
+- **Changelog sections follow Keep a Changelog order** — sections are ordered Added, Changed, Removed, Fixed, and the non-standard `Improved` sections are merged into `Changed` (`CHANGELOG.md`).
+
+### Removed
+
+- **Custom test reporter** — `npm test` uses Node's default reporter (`tests/helpers/reporter.js`, `scripts/package.json`).
+
+## [1.7.2] - 2026-12-24
+
+### Changed
+
+- **Hardened dependency installs** — `scripts/.npmrc` disables install scripts, git dependencies and versions published less than 7 days ago; the build hint and README now use `npm ci` so the lockfile is installed as-is (`scripts/.npmrc`, `hooks/run-script.js`, `README.md`).
+
+### Removed
+
+- **`inspect` npm script** — it ran an unpinned `npx @modelcontextprotocol/inspector`, fetching whatever version was current (`scripts/package.json`).
+
 ## [1.7.1] - 2026-12-23
 
 ### Fixed
@@ -15,6 +36,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - **Query staleness weight ignored a size of 0** — a file that grew from empty or was emptied kept a full semantic weight; 0 against a non-zero size now counts as fully changed (`lib/query-engine.ts`).
 
 ## [1.7.0] - 2026-12-21
+
+### Added
+
+- **`explorer` agent** — read-only search subagent that starts from `query`, returns relevant code quoted verbatim with line ranges, and lists what it searched (`agents/explorer.md`).
 
 ### Changed
 
@@ -26,21 +51,17 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - **A size or line count of 0 never became the analysis baseline** — `mergeSamplingResults` skipped falsy values, so an emptied file kept its old `sizeCharsWhenAnalysed`/`lineCountWhenAnalysed` and every later `analysisDelta` was computed against it (`lib/summary-merger.ts`).
 
+## [1.6.1] - 2026-10-05
+
 ### Added
 
-- **`explorer` agent** — read-only search subagent that starts from `query`, returns relevant code quoted verbatim with line ranges, and lists what it searched (`agents/explorer.md`).
-
-## [1.6.1] - 2026-10-05
+- **Quoted keywords** — `"my folder/a.ts"` stays one term; keywords were split on every whitespace.
 
 ### Changed
 
 - **`query` path keywords are normalized for path scoring** — backslashes, duplicate slashes, `./` and trailing `/` are normalized, and absolute paths under the project root become relative; content fields still match the raw keyword. Before, a keyword with `\` or an absolute path never matched (`lib/query-keywords.ts`).
 - **Path matches are scored by exactness** — whole path 50, path end on a segment boundary (file name, `sub/path/file.ts`) 35, folder subpath containing `/` 10, plain substring 4 (unchanged). A flat +4 let files that only reference a name outrank the file itself.
 - **`scope` is normalized like keywords, case-insensitive and segment-bounded** — it was a case-sensitive text prefix, so `src` also matched `src2/` and an absolute or backslash scope excluded everything.
-
-### Added
-
-- **Quoted keywords** — `"my folder/a.ts"` stays one term; keywords were split on every whitespace.
 
 ## [1.6.0] - 2026-10-03
 
@@ -84,17 +105,20 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ## [1.5.0] - 2026-09-05
 
 ### Added
+
 - **`project-intel-analyst` agent** (`agents/project-intel-analyst.md`) — purpose-built analysis subagent for the default scan mode, replacing a generic subagent. Pins `model: haiku`, restricts `tools` to `Read`, `batch_read` and `submit_analysis`, and owns the analysis rules (read the batch file once, never open the listed source files, submit, reply `Done`). `scan`'s returned instruction now names `subagent_type: "project-intel-analyst"` instead of describing model and behaviour in prose.
 - **Read capacity check at session start** (`lib/config-check.ts`) — compares the analysis batch size against the output cap of every read path the analysis subagent has, using the configured value where set and the documented default otherwise. On a mismatch the hook appends a warning to `additionalContext` naming the keys to raise and the batch size to fall back to — a batch over the cap is truncated silently, so the subagent would summarise files whose content it never received.
   - `Read` is capped by `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`. `batch_read` is capped by the harness and by `BATCH_TOOLS_MAX_OUTPUT_TOKENS`; for the harness limit, `anthropic/maxResultSizeChars` in `BATCH_TOOLS_READ_META` **replaces** `MAX_MCP_OUTPUT_TOKENS` for that tool rather than combining with it, so the check does not advise raising an env var Claude Code ignores once the annotation is present.
   - All comparisons are made in characters. The caps do not share a unit — `anthropic/maxResultSizeChars` is already characters, `BATCH_TOOLS_MAX_OUTPUT_TOKENS` is converted by `batch_file_tools` with `BATCH_TOOLS_CHARS_PER_TOKEN`, and the batch budget is a token estimate converted with `PROJECT_INTEL_TOOL_CHARS_PER_TOKEN` — so comparing raw token counts would silently mix ratios that need not match. Advice is phrased in each key's own unit.
 
 ### Changed
+
 - **Batch files no longer carry behavioural instructions** — `writeBatchFiles` passes an empty `action` to `buildPrompt`, so the file holds only the output schema, context summaries and file content. Sampling mode is unaffected: `runSampling` still injects its instruction into the sampling call, since it has no agent definition to carry it.
 - **Include/exclude path parsing is resolved in one place** — `getIncludePaths()` and `getExcludePaths()` in `lib/config.ts` replace the identical `parseConfigArg(...).split(',').filter(Boolean)` pair that `index.ts` and `sessionstart-knowledge-check.ts` each carried, so the hook and the MCP server can no longer drift on how the same setting is read. The names they parse (`ARG_INCLUDE_PATHS`, `ARG_EXCLUDE_PATHS`, `ENV_INCLUDE_PATHS`, `ENV_EXCLUDE_PATHS`) are declared in `types.ts`.
 - **`ENV_MAX_BATCH_TOKENS` and `ENV_CHARS_PER_TOKEN` added to `types.ts`** — `PROJECT_INTEL_TOOL_MAX_BATCH_TOKENS` is now read by both `index.ts` and the new capacity check, so it needs a single declaration. Settings parsed only in `index.ts` keep their inline literals. Env names external to this server (`CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`, `MAX_MCP_OUTPUT_TOKENS`, `BATCH_TOOLS_*`) stay in `lib/config-check.ts` — they are caps to fit inside, not settings this server owns.
 
 ### Fixed
+
 - README requirements listed `zod 3.25.76` and `vitest 4.1.5`; actual dependencies are `zod 4.4.3` with tests on the built-in `node:test` runner (Vitest was dropped in 1.4.4).
 
 ## [1.4.9] - 2026-07-02
@@ -111,15 +135,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [1.4.7] - 2026-07-01
 
+### Added
+
+- `discoverSubKnowledge(location, projectRoot, excludeAbsPaths)` in `project-scanner.ts` — finds nested `.knowledge/summaries.json` directories without descending into them; used by `scanProject` (to exclude sub-project files from the parent scan) and by the `query` tool (to seed the first level of aggregation before a top-level scan exists; deeper levels are followed from each base's stored `subKnowledge` refs).
+
 ### Fixed
 
 - **`findKnowledgeDir` no longer adopts a nested sub-project's `.knowledge` dir** — it previously searched recursively down through subfolders and used the first `.knowledge/summaries.json` found as if it were the current location's own knowledge base; it now only recognizes a knowledge dir at the exact scanned location, falling back to creating a fresh one there when none exists.
 - **Sub-project directories are now excluded from git-based scans** — `getFilesFromGit` had no notion of nested `.knowledge` dirs, so every file under a sub-project was proposed as "new" and merged into whichever knowledge base `findKnowledgeDir` happened to pick; `scanProject` now runs sub-knowledge discovery up front and excludes discovered sub-project directories from both the git-based and filesystem-based file listings.
 - **`query` aggregates the full nested sub-knowledge tree, even without a top-level summary** — aggregation previously required an existing top-level `.knowledge/summaries.json` that had already recorded sub-project refs, and only reached one level deep, so sitting above several independent (or deeply nested) sub-project knowledge bases returned nothing or missed grandchildren; `query` now walks each base's stored `subKnowledge` refs recursively to any depth (cycle-safe, with accumulated project-relative paths), and discovers the first level directly from the filesystem when no top-level base exists yet.
-
-### Added
-
-- `discoverSubKnowledge(location, projectRoot, excludeAbsPaths)` in `project-scanner.ts` — finds nested `.knowledge/summaries.json` directories without descending into them; used by `scanProject` (to exclude sub-project files from the parent scan) and by the `query` tool (to seed the first level of aggregation before a top-level scan exists; deeper levels are followed from each base's stored `subKnowledge` refs).
 
 ## [1.4.6] - 2026-06-30
 
@@ -200,24 +224,24 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [1.3.2] - 2026-06-03
 
+### Changed
+
+- **`query` fluent output connectivity fields** — `imports:` and `exports:` now each render on their own line instead of being joined with ` | `; consistent with `referenced:` line format
+
 ### Fixed
 
 - **`query` fluent output missing `refs` field** — `FluentFile` type now includes `refs`; intra-project file references render as `referenced: ...` on a dedicated line below the summary
 - **`query` fluent output missing `analysisDelta`** — files with unanalysed changes now show `unanalysed: +N lines +N chars` below the summary, signalling that the semantic summary may be stale
 
-### Changed
-
-- **`query` fluent output connectivity fields** — `imports:` and `exports:` now each render on their own line instead of being joined with ` | `; consistent with `referenced:` line format
-
 ## [1.3.1] - 2026-06-03
-
-### Fixed
-
-- **`query` grouped format fallback** — falls back to flat when only one result is returned, or when every folder group contains exactly one file (grouping only activates when at least one group has more than one entry)
 
 ### Changed
 
 - **`query` tool description and title** — updated to accurately reflect that keywords match against file path, exports, imports, refs, searchTags, technologies, role, and semantic summary; clarified that structural data is always current without scanning; title changed to "Query project files by path, structure, or semantics"
+
+### Fixed
+
+- **`query` grouped format fallback** — falls back to flat when only one result is returned, or when every folder group contains exactly one file (grouping only activates when at least one group has more than one entry)
 
 ## [1.3.0] - 2026-06-02
 
@@ -262,23 +286,19 @@ _Query freshness awareness and ref extraction improvements._
 - **Semantic weight penalty**: Semantic match scores (purpose, summary, role, technologies) are scaled by the ratio of current to baseline file size. Factual fields (exports, imports, refs, path) are unaffected — heavily rewritten files rank lower on semantic matches but still surface on structural ones
 - **Folder-level technologies**: Grouped query output now aggregates a deduplicated `technologies` list at the folder level
 
-### Fixed
-
-- **Line count off by one**: `lineCount` in structural data now correctly handles trailing newlines, matching the count returned by `fileinfo` mode in batch_file_tools
-- **Extension-less file refs**: `parseText` now captures references to extension-less files (e.g. `LICENSE`) via markdown link syntax, consistent with batch_file_tools ref extraction
-
 ### Changed
 
 - **`deleted` and `lastUpdated` removed from query output**: Both were redundant (`deleted` is always false since deleted files are excluded; `lastUpdated` is an internal timestamp superseded by `analysisDelta`)
 - **`technologies` moved from per-file to folder-level in grouped output**
 
+### Fixed
+
+- **Line count off by one**: `lineCount` in structural data now correctly handles trailing newlines, matching the count returned by `fileinfo` mode in batch_file_tools
+- **Extension-less file refs**: `parseText` now captures references to extension-less files (e.g. `LICENSE`) via markdown link syntax, consistent with batch_file_tools ref extraction
+
 ## [1.0.0] - 2026-05-29
 
 _Stable release: Instruction clarity, scan accuracy, and display improvements._
-
-### Fixed
-
-- **Structural scan timestamp**: Structural scan no longer sets the last-update timestamp, which now exclusively indicates when the sampling/subagent workflow was last run
 
 ### Changed
 
@@ -286,25 +306,26 @@ _Stable release: Instruction clarity, scan accuracy, and display improvements._
 - **unanalyzedFilesCount location**: Moved to project scanner to reduce redundant summary file reads
 - **Redundant pre-scan merge removed**: Structural scan merge before subagent batches was redundant and is now removed
 - **Subagent workflow instructions**: Simplified and made non-contradicting for cleaner agent guidance
-
-### Improved
-
 - **Filepath handling**: Cleaned up cross-platform path normalization throughout the codebase
+
+### Fixed
+
+- **Structural scan timestamp**: Structural scan no longer sets the last-update timestamp, which now exclusively indicates when the sampling/subagent workflow was last run
 
 ## [0.6.0] - 2026-05-29
 
 _Reference scope and session start reliability fixes._
+
+### Changed
+
+- **Session start messaging**: More instructional output from the session start hook to guide users toward effective workflows
+- **File map on session start**: File dependency map is now updated during session start for accurate reference tracking
 
 ### Fixed
 
 - **File reference scope**: Refs stored in summaries now capture project-wide references instead of partial scope from the scan location
 - **File existence check**: Validation now checks the file on disk (not just the git index) and normalizes path comparison between stored and checked paths
 - **Session start status message**: Fixed string concatenation error in the status display
-
-### Improved
-
-- **Session start messaging**: More instructional output from the session start hook to guide users toward effective workflows
-- **File map on session start**: File dependency map is now updated during session start for accurate reference tracking
 
 ## [0.5.0] - 2026-05-29
 
@@ -329,7 +350,7 @@ _Session start validation hook._
 
 - **Session start wrapper script**: Validates that the plugin build exists before attempting the session start scan; provides an actionable error message if the build is missing
 
-### Improved
+### Changed
 
 - **Session start scan**: Refined behavior and output of the session start knowledge check
 
@@ -345,29 +366,29 @@ _Subagent fallback workflow and batching improvements._
 
 - **Subagent fallback workflow**: When the MCP harness doesn't support sampling, scan falls back to pre-written batch files executed by subagents
 
+### Changed
+
+- **Batching strategy**: Folder-affinity grouping and a minimum batch size ensure related files are analyzed together
+
 ### Fixed
 
 - **Sampling token limit**: Reduced max tokens per sampling request to 50k to prevent overrun
 
-### Improved
-
-- **Batching strategy**: Folder-affinity grouping and a minimum batch size ensure related files are analyzed together
-
 ## [0.2.0] - 2026-05-28
 
 _Scan engine overhaul: reliability and correctness fixes._
+
+### Changed
+
+- **Scan blocking**: Restructured scan logic to reduce the duration of blocking operations
+- **File map and sampling**: Improved data extraction and sampling coordination
+- **Concurrent scan protection**: Lock logic added to handle overlapping scan calls safely
 
 ### Fixed
 
 - **Path resolution**: Root path and scanLocation validation now correctly resolve to absolute paths
 - **Duplicate file map enrichment**: Removed a duplicate enriching pass in fileMap construction
 - **Duplicate summary loading**: Eliminated redundant summary load on scan startup
-
-### Improved
-
-- **Scan blocking**: Restructured scan logic to reduce the duration of blocking operations
-- **File map and sampling**: Improved data extraction and sampling coordination
-- **Concurrent scan protection**: Lock logic added to handle overlapping scan calls safely
 
 ## [0.1.0] - 2026-05-27
 
@@ -390,7 +411,9 @@ This version ports the project-intel tool from a slash-command CLI tool (origina
 
 - Removed hardcoded model name and summaries path from ignore patterns
 
-[unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.1...HEAD
+[unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.8.0...HEAD
+[1.8.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.2...ProjectIntelTools_v1.8.0
+[1.7.2]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.1...ProjectIntelTools_v1.7.2
 [1.7.1]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.0...ProjectIntelTools_v1.7.1
 [1.7.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.6.1...ProjectIntelTools_v1.7.0
 [1.6.1]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.6.0...ProjectIntelTools_v1.6.1

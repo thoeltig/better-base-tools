@@ -303,7 +303,7 @@ When querying, combine conceptual terms ("authentication session management") wi
 
 ## Requirements
 
-Node.js >= v20
+Node.js >= v22.24.0
 
 ---
 
@@ -313,7 +313,7 @@ Node.js >= v20
 Build the plugin scripts:
 ```bash
 cd plugins/project-intel-tool/scripts
-npm install
+npm ci
 npm run build
 ```
 Verify the plugin is correctly registered in your MCP configuration.
