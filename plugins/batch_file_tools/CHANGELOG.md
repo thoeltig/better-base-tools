@@ -7,6 +7,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-24
+
+### Changed
+
+- **Hardened dependency installs** — `scripts/.npmrc` disables install scripts, git dependencies and versions published less than 7 days ago; the build hint now uses `npm ci` so the lockfile is installed as-is (`scripts/.npmrc`, `hooks/session-start.js`).
+
+### Removed
+
+- **`inspect` npm script** — it ran an unpinned `npx @modelcontextprotocol/inspector`, fetching whatever version was current (`scripts/package.json`).
+
 ## [1.5.1] - 2026-12-21
 
 ### Fixed
@@ -418,7 +428,8 @@ _First release._
 - Add `output: minimal | summary | diff` verbosity at root/file/op level
 - Register via project-scope `.mcp.json`
 
-[unreleased]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.1...HEAD
+[unreleased]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.2...HEAD
+[1.5.2]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.1...BatchFileTools_v1.5.2
 [1.5.1]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.0...BatchFileTools_v1.5.1
 [1.5.0]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.4.2...BatchFileTools_v1.5.0
 [1.4.2]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.4.1...BatchFileTools_v1.4.2
