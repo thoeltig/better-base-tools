@@ -1,11 +1,22 @@
 # Changelog
 
 All notable changes to batch_file_tools are documented here.
-Format: [Common Changelog](https://common-changelog.org)
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)  
 Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
-
 ## [Unreleased]
+
+## [1.6.0] - 2026-12-24
+
+### Changed
+
+- **Node.js 22.24.0 or later is required** — `engines` was `>=20`, and Node 20 is end of life. `scripts/.npmrc` sets `engine-strict=true`, so npm refuses to install on an older Node instead of warning (`scripts/package.json`, `scripts/.npmrc`, `README.md`).
+- **Changelog follows Keep a Changelog** — it claimed Common Changelog while using an Unreleased section and compare links; sections are now ordered Added, Changed, Removed, Fixed (`CHANGELOG.md`).
+
+### Removed
+
+- **Custom test reporter** — `npm test` uses Node's default reporter (`scripts/tests/helpers/reporter.js`, `scripts/package.json`).
 
 ## [1.5.2] - 2026-12-24
 
@@ -52,6 +63,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [1.4.0] - 2026-10-04
 
+### Added
+
+- **`searchRegex`** read request field, see above.
+- **`count: 0`** — accepted on search (no context lines) and plain reads (no limit).
+- **`searchRegex` hint on literal terms that look like a regex** — a `searchTerm` without matches that contains `|`, `\b`/`\d`/`\s`/`\w`, `.*`/`.+` or `^`/`$` anchors gets `(searchTerm is literal; use searchRegex for patterns)` on its no-match line. Grep-style alternation in `searchTerm` is an easy habit to carry over.
+- **`offset` past the end of the file returns the file tail** — the last `count` lines, or the last line without `count`, instead of an empty result.
+- **Searches on one file are bundled into one result** — all searches on a file share one header and one set of lines in file order (a line matched by several searches appears once), with a count per search in the header. Each search keeps its own `count`; the result is `verbatim` if any of them asks for it. Separate searches cost a repeated header each and a regex alternation loses per-term counts and silently hides terms that matched nothing; bundling keeps both. `ReadResult.searches` carries the per-search counts.
+
 ### Changed
 
 - **`searchTerm` is literal; regex search moved to the new `searchRegex`** — _breaking_. Terms were compiled as a regex first and fell back to literal only when the regex was invalid, so code searches silently missed (`${idx` never matched because `$` anchored the line end) or overcounted (`a.b` also matched `axb`). That also broke the advice to confirm a `replace_all` count with a search, since `old` matches literally. The fields are mutually exclusive; an invalid `searchRegex` returns one `unparseable` error per request.
@@ -63,14 +82,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - **`batch_edit` on a missing file reports one file-level `not_found`** — every op previously failed with `target file does not exist; use write(mode: 'overwrite') … first`, which after a wrong relative path invited creating the file in the wrong place. When a later `write` in the same request creates the file, earlier ops keep an op-level `file did not exist when this op ran`.
 - **Paths are displayed with forward slashes** on Windows.
 - **Tool descriptions point search anchors at the line labels** — both said a search read carries its line numbers in the output header; they are now on each line (`N:` for matches, `N-` for context), and the label has to be stripped when a search line is reused as a `replace` anchor.
-
-### Added
-
-- **`searchRegex`** read request field, see above.
-- **`count: 0`** — accepted on search (no context lines) and plain reads (no limit).
-- **`searchRegex` hint on literal terms that look like a regex** — a `searchTerm` without matches that contains `|`, `\b`/`\d`/`\s`/`\w`, `.*`/`.+` or `^`/`$` anchors gets `(searchTerm is literal; use searchRegex for patterns)` on its no-match line. Grep-style alternation in `searchTerm` is an easy habit to carry over.
-- **`offset` past the end of the file returns the file tail** — the last `count` lines, or the last line without `count`, instead of an empty result.
-- **Searches on one file are bundled into one result** — all searches on a file share one header and one set of lines in file order (a line matched by several searches appears once), with a count per search in the header. Each search keeps its own `count`; the result is `verbatim` if any of them asks for it. Separate searches cost a repeated header each and a regex alternation loses per-term counts and silently hides terms that matched nothing; bundling keeps both. `ReadResult.searches` carries the per-search counts.
 
 ### Fixed
 
@@ -106,12 +117,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - **`PreToolUse` hook nudging the model toward the batch tools** — matches `Read|Edit|Write` and injects a short `additionalContext` note preferring `batch_read`/`batch_edit`, plus a pointer that the user can turn the built-ins off via `permissions.deny`. It sends no `permissionDecision`, leaving the normal permission flow untouched — a plugin must never grant file access the user did not approve. Harnesses that deny the built-ins never fire the matcher, so a correctly configured setup never sees the reminder.
 - **[Recommended Claude Code setup](./README.md#recommended-claude-code-setup) section in the README** — a `permissions` block that denies the built-in `Read`/`Edit`/`Write` so only the batch tools remain, removing the overlapping-tool choice that lets long sessions drift back to single-file reads.
 
-### Removed
-
-- **`fileinfo` read mode** — removed entirely along with `BATCH_TOOLS_READ_ENABLE_FILEINFO` / `--read-enable-fileinfo`. The mode was opt-in and unused in practice; pre-read sizing and dependency mapping are better served by a `searchTerm` read across a glob or by [project-intel-tool](../project-intel-tool/README.md). `ReadMode` is now `compact | verbatim`.
-- **`lib/extract-refs.ts`** — the `refs[]` extractor existed only to populate `fileinfo` output.
-- **Indentation normalization on read** — removed along with `BATCH_TOOLS_NORMALIZE_FORMATTING` / `--normalize-formatting`. `verbatim` now returns a file's exact bytes, which makes it a dependable anchor and removes the reason to shell out to `cat` for the true file state. Imposing one indent style belongs to the project's formatter (Prettier, Black, rustfmt, EditorConfig), not to a read tool silently rewriting what it returns. `compact` is unchanged — collapsing whitespace is the whole point of that mode, and it never went through the normalizer.
-
 ### Changed
 
 - **`batch_read` input schema is now a single definition** — `buildReadInput()` existed only to emit a `fileinfo`-free schema variant; `ReadInput` is now used for both the advertised `inputSchema` and runtime validation, so the advertised mode enum and the validated mode enum can no longer drift.
@@ -119,6 +124,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - **Tool titles rewritten as user-facing labels** — `title` and `annotations.title` are display strings that never reach the model (verified against a live session's tool definitions), so they no longer carry model-steering text: "Improved read tool which supports batching and different read modes" → "Batch read files", and likewise for `batch_edit`, whose title also claimed "different output modes" — the tool has op types, not output modes.
 - **Op errors are identified by content instead of by array index** — `<!-- op 1 (replace); error: ... -->` became `<!-- op (replace) old: "MISSING"; error: ... -->`. The leading index read like a count and collided with the `N/M ops successful` figure on the line above; the op type plus a 40-char excerpt of what the op addressed (anchor, line range, or write mode) says which op failed without the reader having to map indices. Skipped ops are listed the same way, one line each (`<!-- op (write) mode: append; skipped -->`): line-addressed ops execute before content-addressed ones, so execution order differs from request order and neither an index nor a count would tell the model which ops landed. `OpResult` gains an optional `target` carrying the excerpt, now attached to every non-ok op rather than errors alone.
 - **Whitespace-fallback test names and comments reframed** — they described themselves as composing with normalized `verbatim` reads, which no longer exist. Each now names the invariant it protects: whitespace-only gaps are bridged, differences beyond whitespace are refused, and an edit never reformats the line it touches. The anchors these tests exercise come from the model writing indentation from habit, not from tool output.
+
+### Removed
+
+- **`fileinfo` read mode** — removed entirely along with `BATCH_TOOLS_READ_ENABLE_FILEINFO` / `--read-enable-fileinfo`. The mode was opt-in and unused in practice; pre-read sizing and dependency mapping are better served by a `searchTerm` read across a glob or by [project-intel-tool](../project-intel-tool/README.md). `ReadMode` is now `compact | verbatim`.
+- **`lib/extract-refs.ts`** — the `refs[]` extractor existed only to populate `fileinfo` output.
+- **Indentation normalization on read** — removed along with `BATCH_TOOLS_NORMALIZE_FORMATTING` / `--normalize-formatting`. `verbatim` now returns a file's exact bytes, which makes it a dependable anchor and removes the reason to shell out to `cat` for the true file state. Imposing one indent style belongs to the project's formatter (Prettier, Black, rustfmt, EditorConfig), not to a read tool silently rewriting what it returns. `compact` is unchanged — collapsing whitespace is the whole point of that mode, and it never went through the normalizer.
 
 ### Fixed
 
@@ -175,18 +186,19 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [1.2.1] - 2026-06-01
 
+### Changed
+
+- Merge `batch_edit` error output into a single content block — overview and per-file error sections are now joined with `\n\n` in one block instead of separate `content[]` entries, removing the nested sub-item rendering in Claude Code.
+
 ### Fixed
 
 - Fix `batch_edit` always reporting `0 ops successful` — `filterOps` in `edit.ts` stripped successful ops from `FileResult.ops` before returning; `envelope.ts` read counts from the already-filtered array, so `okOps` was always 0 regardless of actual results. Fix: add required `totalOps: number` to `FileResult` (captured before filtering in all construction sites), update `envelope.ts` to derive `okOps = totalOps - nonOkOps` directly.
 - Fix per-file header in error output always showing `0/N` — same root cause as above; `fileOkOps/fileTotalOps` also read from the filtered `r.ops` array instead of `r.totalOps`.
 
-### Changed
-
-- Merge `batch_edit` error output into a single content block — overview and per-file error sections are now joined with `\n\n` in one block instead of separate `content[]` entries, removing the nested sub-item rendering in Claude Code.
-
 ## [1.2.0] - 2026-06-01
 
 ### Changed
+
 - Replace `verbatim_numbered` with line-range headers on sliced reads — `verbatim` with `offset`+`count` now emits `<!-- Read line X to Y of file '...' as 'mode' (N of M lines total) -->` in the output header; the line range anchors `replace_range`/`insert_at_line` without a separate mode
 - Search output redesigned — `count=0` (default): each match returned as inline `lineNum\tcontent`; `count>0` (context lines): match windows use `<!-- Line M to N, match at line K -->` per block; the outer `<!-- Found N match(es) in M lines ... -->` header is preserved for both variants
 - Search context blocks merged — overlapping or near-adjacent context windows (gap ≤ `SEARCH_MERGE_GAP = 3` lines) are collapsed into a single block; single-match blocks retain `<!-- Line M to N, match at line K -->`; multi-match merged blocks use `<!-- Line M to N -->` only
@@ -196,15 +208,18 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Add `start_line` to `ReadResult` — set on all regular reads (`req.offset ?? 1`); enables the envelope to compute the correct line range for the header
 
 ### Removed
+
 - `verbatim_numbered` from `ReadMode` enum — use `verbatim`+`offset`+`count` for targeted slices; the output header now carries the line range
 - `formatEdit()` from `transforms.ts` — was only used by `verbatim_numbered`
 
 ## [1.1.7] - 2026-06-01
 
 ### Changed
+
 - Move indent-normalization control from per-request `disableNormalizedFormatting` to server-level config — `BATCH_TOOLS_NORMALIZE_FORMATTING` / `--normalize-formatting` (default: `true`); normalization applies to all reads unless disabled globally; `deduplicatePath` simplified by removing the `normGroups` grouping map that existed only to key on that field
 
 ### Removed
+
 - `disableNormalizedFormatting` from `ReadRequest` schema — per-call opt-out replaced by `BATCH_TOOLS_NORMALIZE_FORMATTING` server config
 
 ## [1.1.6] - 2026-05-31
@@ -253,13 +268,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [1.1.2] - 2026-05-20
 
-### Fixed
-
-- Fix duplicate elicitation for session-approved paths — `elicitPaths` now checks the session allow list before prompting; paths already approved in the current session are accepted immediately without re-eliciting
-
 ### Changed
 
 - Add `_meta` with `anthropic/maxResultSizeChars: 500000` and `anthropic/alwaysLoad: true` to both `batch_read` and `batch_edit` tool registrations — raises the result size cap because harness side configuration alone resulted in errors and ensures both tools are always loaded by the harness
+
+### Fixed
+
+- Fix duplicate elicitation for session-approved paths — `elicitPaths` now checks the session allow list before prompting; paths already approved in the current session are accepted immediately without re-eliciting
 
 ## [1.1.1] - 2026-05-19
 
@@ -312,17 +327,17 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [0.8.0] - 2026-05-14
 
-### Changed
-
-- Merge `fileinfo_refs` into `fileinfo` — `refs[]` always computed, omitted when empty; `ReadMode` reduced by one entry
-- Redesign `batch_edit` output — all-success collapses to single `<!-- batch_edit OK — N files -->` comment; errors emit one summary block plus separate per-op anchor blocks
-- Remove `verbose` flag — output is always compact; stripped from schema, descriptions, and test fixtures
-
 ### Added
 
 - Add elicitation for unauthorized paths — `elicitPaths()` prompts per-path checkbox form before returning `not_authorized`; approved parent directories added to session allow list for the call
 - Add allow-once and allow-folder options per elicitation prompt — allow-once scopes to exact file; allow-folder adds parent directory and persists for the session via module-level `sessionAllowedPaths`
 - Add `batch_edit` use-case guidance for multi-line content — description notes to prefer `replace_range` / `insert_at_line` over `replace` to avoid JSON string escaping of newlines
+
+### Changed
+
+- Merge `fileinfo_refs` into `fileinfo` — `refs[]` always computed, omitted when empty; `ReadMode` reduced by one entry
+- Redesign `batch_edit` output — all-success collapses to single `<!-- batch_edit OK — N files -->` comment; errors emit one summary block plus separate per-op anchor blocks
+- Remove `verbose` flag — output is always compact; stripped from schema, descriptions, and test fixtures
 
 ## [0.7.0] - 2026-05-09
 
@@ -337,10 +352,6 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [0.6.0] - 2026-05-08
 
-### Removed
-
-- Remove `batch_edit_text` tool — model mixes JSON and text-format input syntax on longer sessions; will be revisited
-
 ### Added
 
 - Add `fileinfo` read mode — per-file metadata: size (bytes), line count, mtime (ISO 8601), `isFile` flag
@@ -351,6 +362,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ### Changed
 
 - Normalize indentation in `verbatim` and `verbatim_numbered` modes to 2 spaces per indent level by default
+
+### Removed
+
+- Remove `batch_edit_text` tool — model mixes JSON and text-format input syntax on longer sessions; will be revisited
 
 ## [0.5.0] - 2026-04-27
 
@@ -428,7 +443,8 @@ _First release._
 - Add `output: minimal | summary | diff` verbosity at root/file/op level
 - Register via project-scope `.mcp.json`
 
-[unreleased]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.2...HEAD
+[unreleased]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.6.0...HEAD
+[1.6.0]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.2...BatchFileTools_v1.6.0
 [1.5.2]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.1...BatchFileTools_v1.5.2
 [1.5.1]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.0...BatchFileTools_v1.5.1
 [1.5.0]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.4.2...BatchFileTools_v1.5.0

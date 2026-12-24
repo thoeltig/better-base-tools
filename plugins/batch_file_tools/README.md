@@ -325,7 +325,7 @@ Read and edit approvals are tracked separately: approving a path for reading doe
 
 ## Requirements
 
-Node.js >= v20
+Node.js >= v22.24.0
 
 ---
 
