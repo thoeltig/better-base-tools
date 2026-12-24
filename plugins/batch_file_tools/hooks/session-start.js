@@ -26,7 +26,7 @@ const distPath = path.join(pluginRoot, 'scripts', 'dist', 'index.js');
 if (!fs.existsSync(distPath)) {
   respond(
     'batch_file_tools: MCP server is not built. Run the following to fix:\n' +
-    '  cd ' + path.join(pluginRoot, 'scripts') + ' && npm install && npm run build'
+    '  cd ' + path.join(pluginRoot, 'scripts') + ' && npm ci && npm run build'
   );
   process.exit(0);
 }
