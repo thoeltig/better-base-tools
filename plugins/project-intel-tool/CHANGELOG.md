@@ -7,6 +7,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-24
+
+### Changed
+
+- **Hardened dependency installs** — `scripts/.npmrc` disables install scripts, git dependencies and versions published less than 7 days ago; the build hint and README now use `npm ci` so the lockfile is installed as-is (`scripts/.npmrc`, `hooks/run-script.js`, `README.md`).
+
+### Removed
+
+- **`inspect` npm script** — it ran an unpinned `npx @modelcontextprotocol/inspector`, fetching whatever version was current (`scripts/package.json`).
+
 ## [1.7.1] - 2026-12-23
 
 ### Fixed
@@ -390,7 +400,8 @@ This version ports the project-intel tool from a slash-command CLI tool (origina
 
 - Removed hardcoded model name and summaries path from ignore patterns
 
-[unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.1...HEAD
+[unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.2...HEAD
+[1.7.2]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.1...ProjectIntelTools_v1.7.2
 [1.7.1]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.0...ProjectIntelTools_v1.7.1
 [1.7.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.6.1...ProjectIntelTools_v1.7.0
 [1.6.1]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.6.0...ProjectIntelTools_v1.6.1
