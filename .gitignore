@@ -1,6 +1,7 @@
 .claude/
 Claude_Temp_Files/
 .knowledge/
+CLAUDE.local.md
 
 node_modules/
 dist/
