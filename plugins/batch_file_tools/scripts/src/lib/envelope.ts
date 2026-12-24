@@ -9,10 +9,17 @@ import type {
   ReadOutputWithSources,
   ReadRequest,
   FileError,
+  ImageData,
+  ImageToolContent,
   ReadResult,
+  ReadToolContent,
   SearchCount,
   ToolContentResult,
 } from "../types.js";
+
+// Output budget charged per image instead of its base64 length: Claude Code downscales MCP images
+// itself (probed: 6 MB and 200x9000 px PNGs pass), so an image costs at most ~1600 tokens.
+const IMAGE_BUDGET_CHARS = 4000;
 
 function shortenPath(p: string): string {
   const rel = relative(process.cwd(), p);
@@ -32,11 +39,11 @@ function plural(count: number, singular: string, pluralForm = `${singular}s`): s
 }
 
 export function formatReadContent(
-  result: ReadOutput & Partial<Pick<ReadOutputWithSources, "sources">>,
+  result: ReadOutput & Partial<Pick<ReadOutputWithSources, "sources" | "images">>,
   requests: ReadonlyArray<ReadRequest> = [],
   addUserAudience = false,
   maxChars = 0,
-): ToolContentResult[] {
+): ReadToolContent[] {
   const noMatchResults: ReadResult[] = [];
   const otherResults: ReadResult[] = [];
   for (const r of result.results) {
@@ -47,7 +54,7 @@ export function formatReadContent(
     }
   }
 
-  const output: ToolContentResult[] = [];
+  const output: ReadToolContent[] = [];
   const omitted: ReadResult[] = [];
   let usedChars = 0;
   let stopped = false;
@@ -57,26 +64,12 @@ export function formatReadContent(
       omitted.push(r);
       continue;
     }
-    const block = readResultToBlock(r);
-    if (maxChars <= 0 || usedChars + block.text.length <= maxChars) {
-      output.push(block);
-      usedChars += block.text.length;
-      continue;
-    }
-    // Block exceeds the remaining budget: truncate line-oriented reads at a line
-    // boundary, emit a non-truncatable first block whole to guarantee progress,
-    // otherwise defer the whole file to the omitted list.
-    const truncated = truncateReadBlock(r, maxChars - usedChars, result.sources?.get(r.path));
-    if (truncated) {
-      output.push(truncated);
-      usedChars += truncated.text.length;
-    } else if (output.length === 0) {
-      output.push(block);
-      usedChars += block.text.length;
-    } else {
-      omitted.push(r);
-    }
-    stopped = true;
+    const remaining = maxChars > 0 ? maxChars - usedChars : Infinity;
+    const placed = placeResult(r, remaining, output.length === 0, result);
+    if (placed.blocks.length === 0) omitted.push(r);
+    output.push(...placed.blocks);
+    usedChars += placed.chars;
+    stopped = placed.stop;
   }
 
   const noMatchBlock = buildNoMatchBlock(result.results);
@@ -85,6 +78,28 @@ export function formatReadContent(
   if (omitted.length > 0) output.push(buildOmittedMarker(omitted.map(r => r.path)));
   if (addUserAudience) output.push(createToolOutputForUser(buildReadSummary(requests, result.results)));
   return output;
+}
+
+type Placement = { blocks: ReadToolContent[]; chars: number; stop: boolean };
+
+// Fits one result into the remaining budget. Over budget: truncate line-oriented reads at a line
+// boundary, emit a non-truncatable first result whole to guarantee progress, otherwise defer it (no blocks).
+function placeResult(
+  r: ReadResult,
+  remaining: number,
+  isFirst: boolean,
+  result: Partial<Pick<ReadOutputWithSources, "sources" | "images">>,
+): Placement {
+  if (r.media_type !== undefined && !r.error) {
+    if (remaining < IMAGE_BUDGET_CHARS && !isFirst) return { blocks: [], chars: 0, stop: true };
+    return { blocks: imageResultBlocks(r, result.images?.get(r.path)), chars: IMAGE_BUDGET_CHARS, stop: false };
+  }
+  const block = readResultToBlock(r);
+  if (block.text.length <= remaining) return { blocks: [block], chars: block.text.length, stop: false };
+  const truncated = truncateReadBlock(r, remaining, result.sources?.get(r.path));
+  if (truncated) return { blocks: [truncated], chars: truncated.text.length, stop: true };
+  if (isFirst) return { blocks: [block], chars: block.text.length, stop: true };
+  return { blocks: [], chars: 0, stop: true };
 }
 
 // One line per search that matched in no file; files without matches are otherwise
@@ -288,9 +303,31 @@ function readResultToBlock(r: ReadResult): ToolContentResult {
   return createToolOutputForAssistant(`${readResultHeader(r)}\n${r.content ?? ""}`);
 }
 
+function imageResultBlocks(r: ReadResult, image: ImageData | undefined): ReadToolContent[] {
+  const header = createToolOutputForAssistant(readResultHeader(r));
+  if (!image) return [header];
+  const block: ImageToolContent = {
+    type: "image",
+    data: image.base64,
+    mimeType: image.mimeType,
+    annotations: { audience: ["assistant"], priority: 0.8 },
+  };
+  return [header, block];
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function readResultHeader(r: ReadResult): string {
   if (r.error) return errorComment(r.path, r.error);
   const file = `'${shortenPath(r.path)}'`;
+  if (r.media_type !== undefined) {
+    const size = r.size_bytes !== undefined ? `, ${formatBytes(r.size_bytes)}` : "";
+    return `<!-- Image ${file} (${r.media_type}${size}) -->`;
+  }
   if (r.searches !== undefined) {
     // Only searches that matched here; ones matching nowhere get the global no-match line.
     const counts = r.searches.filter(s => s.match_count > 0).map(s => `${searchLabel(s)}: ${s.match_count}`).join(", ");

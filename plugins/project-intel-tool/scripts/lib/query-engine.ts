@@ -102,7 +102,7 @@ function groupScoredFiles(limited: ScoredFileSummary[]) : HierarchicalGrouping[]
       group.technologies = [...set];
     }
     const fileName = basename(item.path);
-    const { path: _p, technologies: _t, lastUpdated: _ld, deleted: _del, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lcwa, fileScore: _score, searchTags: _stags, ...restFields } = item;
+    const { path: _p, technologies: _t, lastUpdated: _ld, deleted: _del, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lcwa, sizeBytesWhenAnalysed: _sbwa, fileScore: _score, searchTags: _stags, ...restFields } = item;
     const f: GroupedScoredFileSummary = { fileName, ...restFields };
     group.files.push(f);
   });
@@ -125,7 +125,9 @@ function renderImports(imports: Record<string, string[]> | undefined): string | 
 function fileEntryToFluent(name: string, file: FluentFile, includeTech: boolean, verbosity: VerbosityType = 'full'): string {
   const showTech = verbosity !== 'structure' && includeTech && (file.technologies?.length ?? 0) > 0;
   const techStr = showTech ? ` | ${file.technologies!.join(', ')}` : '';
-  const meta = `<!-- ${name}${file.lineCount !== undefined ? ` (Lines: ${file.lineCount}, Chars: ${file.sizeChars})` : ''}${file.role ? ` [${file.role}]` : ''}${techStr} -->`;
+  const size = file.sizeBytes !== undefined ? ` (Bytes: ${file.sizeBytes})`
+    : file.lineCount !== undefined ? ` (Lines: ${file.lineCount}, Chars: ${file.sizeChars})` : '';
+  const meta = `<!-- ${name}${size}${file.role ? ` [${file.role}]` : ''}${techStr} -->`;
   const parts: string[] = [meta];
   if (verbosity !== 'structure' && file.summary) parts.push(file.summary);
   if (verbosity !== 'structure' && file.analysisDelta) parts.push(`unanalysed: ${file.analysisDelta}`);
@@ -154,13 +156,13 @@ export function outputToFluentText(output: FluentOutput, verbosity: VerbosityTyp
 function createFlatOutput(items: ScoredFileSummary[], verbosity: VerbosityType = 'full'): FluentOutput {
   return {
     total: items.length,
-    results: items.map(({ deleted: _del, lastUpdated: _ld, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lcwa, fileScore: _score, searchTags: _stags, ...rest }) => {
+    results: items.map(({ deleted: _del, lastUpdated: _ld, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lcwa, sizeBytesWhenAnalysed: _sbwa, fileScore: _score, searchTags: _stags, ...rest }) => {
       if (verbosity === 'structure') {
         const { summary: _s, technologies: _t, analysisDelta: _a, ...structRest } = rest;
         return structRest;
       }
       if (verbosity === 'semantic') {
-        const { imports: _i, exports: _e, refs: _r, lineCount: _lc, sizeChars: _sc, ...semanticRest } = rest;
+        const { imports: _i, exports: _e, refs: _r, lineCount: _lc, sizeChars: _sc, sizeBytes: _sb, ...semanticRest } = rest;
         return semanticRest;
       }
       return rest;
@@ -168,16 +170,21 @@ function createFlatOutput(items: ScoredFileSummary[], verbosity: VerbosityType =
   };
 }
 
+/** Smaller size divided by larger, 1 when either is unknown; 0 against a non-zero size counts as fully changed. */
+function sizeRatio(baseline: number | undefined, current: number | undefined): number {
+  if (baseline === undefined || current === undefined) return 1;
+  const max = Math.max(baseline, current);
+  return max === 0 ? 1 : Math.min(baseline, current) / max;
+}
+
 /** pathKeywords holds the normalizePathTerm form of each keyword (same index) and is used for path scoring only. */
 export function calculateConfidence(keywords: string[], itemPath: string, summary: any, pathKeywords: string[] = keywords): number {
   let score = 0;
   const pathLower = itemPath.toLowerCase();
   const sumLower = (summary.summary || '').toLowerCase();
-  const baseline = summary.sizeCharsWhenAnalysed;
-  const current = summary.sizeChars;
-  const semanticWeight = (baseline && current)
-    ? Math.min(baseline, current) / Math.max(baseline, current)
-    : 1;
+  const semanticWeight = summary.sizeBytes !== undefined && summary.sizeBytesWhenAnalysed !== undefined
+    ? sizeRatio(summary.sizeBytesWhenAnalysed, summary.sizeBytes)
+    : sizeRatio(summary.sizeCharsWhenAnalysed, summary.sizeChars);
   keywords.forEach((k, i) => {
     if (sumLower.includes(k)) score += 6 * semanticWeight;
     if (summary.searchTags?.some((t: string) => t.toLowerCase().includes(k))) score += 3 * semanticWeight;

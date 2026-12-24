@@ -118,6 +118,60 @@ describe('scanProject', () => {
     expect(entry?.analysisDelta).not.toBe('stale delta');
   });
 
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+  const old = { summary: 'kept', lastUpdated: '2000-01-01T00:00:00.000Z' };
+
+  async function scanChanged(file: string, entry: FileSummary, content: string | Buffer): Promise<FileSummary | undefined> {
+    writeSummariesFile({ [file]: entry });
+    fs.writeFileSync(path.join(root, file), content);
+    await scanProject(root, kdir, DEFAULT_SCAN_CONFIG);
+    return getOrCreateSummaries(kdir, root).files.get(toAbsReal(root, file));
+  }
+
+  it('stores only the byte size of a binary file and reports its byte delta', async () => {
+    const entry = await scanChanged('logo.png', { ...old, sizeChars: 0, lineCount: 0, sizeBytesWhenAnalysed: 10 }, png);
+    expect(entry?.sizeBytes).toBe(40);
+    expect(entry?.sizeChars).toBeUndefined();
+    expect(entry?.lineCount).toBeUndefined();
+    expect(entry?.analysisDelta).toBe('+30 bytes');
+  });
+
+  it('reports a text file that became binary', async () => {
+    const entry = await scanChanged('logo.png', { ...old, sizeCharsWhenAnalysed: 1000, lineCountWhenAnalysed: 100 }, png);
+    expect(entry?.analysisDelta).toBe('now binary');
+  });
+
+  it('reports a binary file that became text and drops its byte size', async () => {
+    const entry = await scanChanged('a.ts', { ...old, sizeBytes: 40, sizeBytesWhenAnalysed: 40 }, 'x');
+    expect(entry?.sizeBytes).toBeUndefined();
+    expect(entry?.sizeChars).toBe(1);
+    expect(entry?.analysisDelta).toBe('now text');
+  });
+
+  it('reports no delta for a binary with the 0/0 text baseline stored before sizeBytes existed', async () => {
+    const entry = await scanChanged('logo.png', { ...old, sizeCharsWhenAnalysed: 0, lineCountWhenAnalysed: 0 }, png);
+    expect(entry?.analysisDelta).toBeUndefined();
+  });
+
+  it('gives an unchanged binary stored as 0 chars and 0 lines its byte size without queueing it', async () => {
+    fs.writeFileSync(path.join(root, 'logo.png'), png);
+    fs.writeFileSync(path.join(root, 'empty.ts'), '');
+    const legacy = { summary: 'kept', sizeChars: 0, lineCount: 0, sizeCharsWhenAnalysed: 0, lineCountWhenAnalysed: 0, lastUpdated: '2999-01-01T00:00:00.000Z' };
+    writeSummariesFile({ 'logo.png': legacy, 'empty.ts': legacy });
+
+    const result = await scanProject(root, kdir, DEFAULT_SCAN_CONFIG);
+
+    const files = getOrCreateSummaries(kdir, root).files;
+    const image = files.get(toAbsReal(root, 'logo.png'));
+    expect(result.filesToScan).toEqual([]);
+    expect(image?.sizeBytes).toBe(40);
+    expect(image?.sizeBytesWhenAnalysed).toBe(40);
+    expect(image?.sizeChars).toBeUndefined();
+    expect(image?.sizeCharsWhenAnalysed).toBeUndefined();
+    expect(image?.summary).toBe('kept');
+    expect(files.get(toAbsReal(root, 'empty.ts'))).toEqual(legacy);
+  });
+
   it('releases the summaries lock after scanning', async () => {
     writeSummariesFile({ 'a.ts': staleEntry });
     fs.writeFileSync(path.join(root, 'a.ts'), 'x');

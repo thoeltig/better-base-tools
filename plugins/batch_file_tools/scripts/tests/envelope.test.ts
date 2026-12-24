@@ -1,7 +1,11 @@
 import { join, resolve, sep } from "node:path";
 import { describe, it } from "node:test";
 import { expect } from "./helpers/expect.js";
-import { formatEditContent, formatReadContent } from "../src/lib/envelope.js";
+import { formatEditContent, formatReadContent as formatReadBlocks } from "../src/lib/envelope.js";
+import type { ToolContentResult } from "../src/types.js";
+
+// Text-only view of the read output; image results are covered by their own tests.
+const formatReadContent = (...args: Parameters<typeof formatReadBlocks>) => formatReadBlocks(...args) as ToolContentResult[];
 import { formatForRead } from "../src/lib/transforms.js";
 
 describe("formatReadContent", () => {

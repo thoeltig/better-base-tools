@@ -4,9 +4,72 @@ import { execSync } from 'child_process';
 import { getOrCreateSummaries, writeSummaries, markFilesAsDeleted, isSummariesFile, toAbsReal } from './summary-merger.js';
 import { FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE, ScanConfig, SubKnowledgeRef, SummariesData } from '../types.js';
 import { buildFileMap } from './file-map.js';
+import type { FileRefs } from './file-map.js';
 import { acquireLockWithWait, releaseLock } from './lock.js';
 
 const SCAN_LOCK_TIMEOUT_MS = 10_000;
+
+const signed = (n: number): string => `${n >= 0 ? '+' : ''}${n}`;
+
+/** Size drift since the last analysis, in bytes for non-text files; undefined when unchanged, unreadable or without baseline. */
+function analysisDeltaOf(fm: FileRefs, analysed: FileSummary): string | undefined {
+  const { sizeCharsWhenAnalysed: charsBefore, lineCountWhenAnalysed: linesBefore, sizeBytesWhenAnalysed: bytesBefore } = analysed;
+  if (fm.sizeBytes !== undefined) {
+    if (bytesBefore !== undefined) {
+      const deltaBytes = fm.sizeBytes - bytesBefore;
+      return deltaBytes !== 0 ? `${signed(deltaBytes)} bytes` : undefined;
+    }
+    // A 0/0 text baseline is how binaries were stored before sizeBytes existed
+    const wasText = charsBefore !== undefined && linesBefore !== undefined && (charsBefore > 0 || linesBefore > 0);
+    return wasText ? 'now binary' : undefined;
+  }
+  if (fm.sizeChars === undefined) return undefined;
+  if (charsBefore === undefined || linesBefore === undefined) return bytesBefore !== undefined ? 'now text' : undefined;
+  const deltaLines = fm.lineCount - linesBefore;
+  const deltaChars = fm.sizeChars - charsBefore;
+  if (deltaLines === 0 && deltaChars === 0) return undefined;
+  return `${signed(deltaLines)} lines ${signed(deltaChars)} chars`;
+}
+
+/**
+ * Gives unchanged binaries stored as 0 chars and 0 lines (before sizeBytes existed) their byte size, and the same
+ * size as analysed baseline since the content did not change. Changed files are skipped; the regular scan handles them.
+ */
+function migrateLegacyBinarySizes(summaries: SummariesData, skipAbs: Set<string>, location: string, projectRoot: string): boolean {
+  const candidates = [...summaries.files.entries()]
+    .filter(([abs, v]) => !skipAbs.has(abs) && isWithinDir(abs, location) && !v.deleted
+      && v.sizeChars === 0 && v.lineCount === 0 && v.sizeBytes === undefined && fs.existsSync(abs))
+    .map(([abs]) => abs);
+  if (candidates.length === 0) return false;
+  const relPaths = candidates.map(abs => toRelative(abs, projectRoot));
+  const fileMap = buildFileMap(relPaths, projectRoot);
+  let migrated = false;
+  candidates.forEach((abs, i) => {
+    const sizeBytes = fileMap.get(relPaths[i]!)?.sizeBytes;
+    if (sizeBytes === undefined) return; // empty or unreadable text file, nothing to migrate
+    const { sizeChars: _sc, lineCount: _lc, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lca, ...rest } = summaries.files.get(abs)!;
+    const entry: FileSummary = { ...rest, sizeBytes };
+    if (rest.summary) entry.sizeBytesWhenAnalysed = sizeBytes;
+    summaries.files.set(abs, entry);
+    migrated = true;
+  });
+  return migrated;
+}
+
+/** Entry with structure and size of the current content only; values of an older version are never kept. */
+function withCurrentStructure(existing: FileSummary, fm: FileRefs, refs: string[]): FileSummary {
+  const { exports: _e, imports: _i, refs: _r, sizeChars: _sc, lineCount: _lc, sizeBytes: _sb, ...rest } = existing;
+  const entry: FileSummary = { ...rest, deleted: false };
+  if (fm.exports.length > 0) entry.exports = fm.exports;
+  if (Object.keys(fm.imports).length > 0) entry.imports = fm.imports;
+  if (refs.length > 0) entry.refs = refs;
+  if (fm.sizeChars !== undefined) {
+    entry.sizeChars = fm.sizeChars;
+    entry.lineCount = fm.lineCount;
+  }
+  if (fm.sizeBytes !== undefined) entry.sizeBytes = fm.sizeBytes;
+  return entry;
+}
 
 export interface ScanResult {
   filesToScan: string[];
@@ -346,6 +409,7 @@ function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig:
   const uniqueAbs = [...new Set([...files.new, ...files.modified, ...unanalyzedAbs])].filter(f => !isSummariesFile(f));
   const changedFilesCount = uniqueAbs.filter(abs => changedSet.has(abs)).length;
   const unique = uniqueAbs.map(abs => toRelative(abs, projectRoot));
+  const migratedBinaries = migrateLegacyBinarySizes(summaries, new Set(uniqueAbs), resolvedLocation, projectRoot);
 
   if (unique.length > 0) {
     const allProjectFiles = [...new Set([
@@ -358,36 +422,18 @@ function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig:
     for (let i = 0; i < unique.length; i++) {
       const relPath = unique[i]!;
       const absPath = uniqueAbs[i]!;
-      const fm = fileMap.get(relPath) ?? { imports: {}, exports: [], refs: [], sizeChars: 0, lineCount: 0 };
+      const fm: FileRefs = fileMap.get(relPath) ?? { imports: {}, exports: [], refs: [] };
       const existing = summaries.files.get(absPath) ?? {};
-      const refs = fm.refs.filter(r => r !== summariesRelPath);
-      const wasAnalyzed = !!existing.summary;
-      const hasChanged = changedSet.has(absPath);
-      const hasPriorMetrics = existing.sizeCharsWhenAnalysed !== undefined && existing.lineCountWhenAnalysed !== undefined;
-      const shouldComputeDelta = wasAnalyzed && hasChanged && hasPriorMetrics;
-      const fileEntry: FileSummary = {
-        ...existing,
-        sizeChars: fm.sizeChars,
-        lineCount: fm.lineCount,
-        deleted: false,
-      };
-      // Structural fields describe the current content only; never keep values from an older version
-      delete fileEntry.exports;
-      delete fileEntry.imports;
-      delete fileEntry.refs;
-      if (fm.exports.length > 0) fileEntry.exports = fm.exports;
-      if (Object.keys(fm.imports).length > 0) fileEntry.imports = fm.imports;
-      if (refs.length > 0) fileEntry.refs = refs;
-      if (shouldComputeDelta) {
-        delete fileEntry.analysisDelta;
-        const deltaLines = fm.lineCount - existing.lineCountWhenAnalysed!;
-        const deltaChars = fm.sizeChars - existing.sizeCharsWhenAnalysed!;
-        if (deltaLines !== 0 || deltaChars !== 0) {
-          fileEntry.analysisDelta = `${deltaLines >= 0 ? '+' : ''}${deltaLines} lines ${deltaChars >= 0 ? '+' : ''}${deltaChars} chars`;
-        }
+      const fileEntry = withCurrentStructure(existing, fm, fm.refs.filter(r => r !== summariesRelPath));
+      if (existing.summary && changedSet.has(absPath)) {
+        const delta = analysisDeltaOf(fm, existing);
+        if (delta) fileEntry.analysisDelta = delta;
+        else delete fileEntry.analysisDelta;
       }
       summaries.files.set(absPath, fileEntry);
     }
+    writeSummaries(knowledgeDir, summaries, projectRoot);
+  } else if (migratedBinaries) {
     writeSummaries(knowledgeDir, summaries, projectRoot);
   }
 

@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { BufferLoadError, loadBuffer, writeBuffer } from "../lib/buffer.js";
 import { applyOp, preview, toOpResult } from "../lib/edit-ops.js";
-import { canonicalRequestPath, isAccessible, safeRealpath } from "../lib/fs.js";
+import { canonicalRequestPath, isAccessible, safeRealpath, sniffFileType } from "../lib/fs.js";
 import { expandToFiles, needsExpansion } from "../lib/glob.js";
 import { joinLines } from "../lib/lines.js";
 import type {
@@ -172,12 +172,27 @@ async function planEntries(
       continue;
     }
 
-    for (const resolvedPath of allowed) {
+    const textFiles = await filterTextFiles(allowed);
+    if (textFiles.length === 0) {
+      entries.push({
+        kind: "error",
+        result: buildFileError(file, "not_supported", "no text files matched; batch_edit only edits text files"),
+      });
+      continue;
+    }
+
+    for (const resolvedPath of textFiles) {
       merge({ ...file, path: await safeRealpath(resolvedPath) });
     }
   }
 
   return entries;
+}
+
+// Glob edits skip files without text content instead of failing on each; unreadable files stay so their load error surfaces.
+async function filterTextFiles(paths: readonly string[]): Promise<string[]> {
+  const types = await Promise.all(paths.map(sniffFileType));
+  return paths.filter((_, i) => types[i] === undefined || types[i]!.kind === "text");
 }
 
 function isGlobAllowedOp(op: EditOp): boolean {

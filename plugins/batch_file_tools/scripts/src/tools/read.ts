@@ -1,14 +1,17 @@
 import { resolve } from "node:path";
-import { readFileUtf8, isAccessible, canonicalRequestPath, safeRealpath } from "../lib/fs.js";
+import { readFileClassified, isAccessible, canonicalRequestPath, safeRealpath } from "../lib/fs.js";
 import type { ReadFileResult, ReadFileError } from "../lib/fs.js";
+import { nonTextFileMessage } from "../lib/filetype.js";
+import type { NonTextFileType } from "../lib/filetype.js";
 import { expandToFiles, needsExpansion } from "../lib/glob.js";
-import { searchFile, searchKey } from "../lib/search.js";
+import { searchFile, searchKey, zeroMatchResult } from "../lib/search.js";
 import { formatForRead } from "../lib/transforms.js";
-import type { ReadInput, ReadMode, ReadOutputWithSources, ReadRequest, ReadResult, Reason } from "../types.js";
+import type { ImageData, ReadInput, ReadMode, ReadOutputWithSources, ReadRequest, ReadResult, Reason } from "../types.js";
 
 // order: position in the expanded request list; dedup keeps the earliest so results follow request order.
 // searches: set when req is a bundled search target (path, mode, count) for these search requests.
-type PlanEntry = ({ kind: "ok"; req: ReadRequest; searches?: ReadRequest[] } | { kind: "err"; result: ReadResult }) & { order: number };
+// fromGlob: the path came from glob/folder expansion rather than being named in the request.
+type PlanEntry = ({ kind: "ok"; req: ReadRequest; searches?: ReadRequest[]; fromGlob?: boolean } | { kind: "err"; result: ReadResult }) & { order: number };
 type OkEntry = Extract<PlanEntry, { kind: "ok" }>;
 
 export async function handleBatchRead(
@@ -19,8 +22,8 @@ export async function handleBatchRead(
   onProgress?: (done: number, total: number) => Promise<void>
 ): Promise<ReadOutputWithSources> {
   const expanded = await expandReadRequests(input.requests.map(normalizeCount), allowedDirectories, excludedPaths, approvedPaths);
-  const plan = deduplicateEntries(expanded);
-  const fileCache = await buildFileCache(plan, allowedDirectories, excludedPaths, approvedPaths);
+  const fileCache = await buildFileCache(expanded, allowedDirectories, excludedPaths, approvedPaths);
+  const plan = deduplicateEntries(expanded, fileCache);
   const total = plan.length;
   let done = 0;
   const results = await Promise.all(
@@ -32,9 +35,19 @@ export async function handleBatchRead(
   );
   const sources = new Map<string, string>();
   for (const [path, file] of fileCache) {
-    if (file.ok) sources.set(path, file.content);
+    if (file.ok && file.isText) sources.set(path, file.content);
   }
-  return { results, sources };
+  return { results, sources, images: collectImages(results, fileCache) };
+}
+
+function collectImages(results: readonly ReadResult[], fileCache: FileCache): Map<string, ImageData> {
+  const images = new Map<string, ImageData>();
+  for (const r of results) {
+    if (r.media_type === undefined || r.error) continue;
+    const file = fileCache.get(r.path);
+    if (file?.ok && !file.isText) images.set(r.path, { mimeType: r.media_type, base64: file.data.toString("base64") });
+  }
+  return images;
 }
 
 // count=0 means "no context" for search and "no limit" for reads; both equal an unset count.
@@ -54,12 +67,12 @@ async function buildFileCache(plan: PlanEntry[], allowedDirectories: string[], e
   }
   const cache: FileCache = new Map();
   await Promise.all(
-    [...paths].map(async p => { cache.set(p, await readFileUtf8(p, allowedDirectories)); })
+    [...paths].map(async p => { cache.set(p, await readFileClassified(p, allowedDirectories)); })
   );
   return cache;
 }
 
-function deduplicateEntries(entries: PlanEntry[]): PlanEntry[] {
+function deduplicateEntries(entries: PlanEntry[], fileCache: FileCache): PlanEntry[] {
   const result: PlanEntry[] = [];
   const byPath = new Map<string, OkEntry[]>();
 
@@ -73,10 +86,28 @@ function deduplicateEntries(entries: PlanEntry[]): PlanEntry[] {
   }
 
   for (const [path, pathEntries] of byPath) {
-    result.push(...deduplicatePath(path, pathEntries));
+    const file = fileCache.get(path);
+    const isNonText = file?.ok === true && !file.isText;
+    result.push(...(isNonText ? deduplicateNonTextPath(path, pathEntries) : deduplicatePath(path, pathEntries)));
   }
 
   return result.sort((a, b) => a.order - b.order);
+}
+
+// A file without text has no lines: all plain reads collapse into one whole-file read and all
+// searches into one search entry. fromGlob stays true only if no search named the file directly.
+function deduplicateNonTextPath(path: string, entries: OkEntry[]): PlanEntry[] {
+  const result: PlanEntry[] = [];
+  const reads = entries.filter(e => searchKey(e.req) === undefined);
+  const searches = entries.filter(e => searchKey(e.req) !== undefined);
+  if (reads.length > 0) {
+    result.push({ kind: "ok", req: { path, mode: reads[0]!.req.mode }, order: reads[0]!.order });
+  }
+  if (searches.length > 0) {
+    const fromGlob = searches.every(e => e.fromGlob === true);
+    result.push({ kind: "ok", req: { path, mode: searches[0]!.req.mode }, searches: searches.map(e => e.req), fromGlob, order: searches[0]!.order });
+  }
+  return result;
 }
 
 function deduplicatePath(path: string, entries: OkEntry[]): PlanEntry[] {
@@ -185,7 +216,7 @@ async function expandReadRequests(
     }
 
     for (const resolvedPath of allowed) {
-      entries.push({ kind: "ok", req: { ...req, path: await safeRealpath(resolvedPath) }, order: entries.length });
+      entries.push({ kind: "ok", req: { ...req, path: await safeRealpath(resolvedPath) }, fromGlob: true, order: entries.length });
     }
   }
 
@@ -209,10 +240,11 @@ async function readOne(entry: OkEntry, allowedDirectories: string[], fileCache: 
   if (!isAccessible(req.path, allowedDirectories, excludedPaths, approvedPaths)) {
     return errResult(req, 'not_authorized', "");
   }
-  const file = fileCache.get(req.path) ?? await readFileUtf8(req.path, allowedDirectories);
+  const file = fileCache.get(req.path) ?? await readFileClassified(req.path, allowedDirectories);
   if (!file.ok) {
     return errResult(req, file.reason, file.message);
   }
+  if (!file.isText) return readNonText(entry, file.fileType, file.data.length);
 
   if (entry.searches !== undefined) return searchFile(req, entry.searches, file.content);
 
@@ -233,5 +265,25 @@ async function readOne(entry: OkEntry, allowedDirectories: string[], fileCache: 
     truncated: formatted.truncated,
     content: formatted.content,
     start_line: formatted.start_line,
+  };
+}
+
+// Searches skip files without text like ripgrep does, unless the file was named directly.
+function readNonText(entry: OkEntry, fileType: NonTextFileType, sizeBytes: number): ReadResult {
+  const req = entry.req;
+  if (entry.searches !== undefined) {
+    if (entry.fromGlob) return zeroMatchResult(req, entry.searches);
+    return errResult(req, "not_supported", `${nonTextFileMessage(fileType)}; not searched`);
+  }
+  if (fileType.kind !== "image") return errResult(req, "not_supported", nonTextFileMessage(fileType));
+  return {
+    path: req.path,
+    mode_applied: req.mode,
+    lines: 0,
+    returned_lines: 0,
+    truncated: false,
+    content: "",
+    media_type: fileType.mime,
+    size_bytes: sizeBytes,
   };
 }

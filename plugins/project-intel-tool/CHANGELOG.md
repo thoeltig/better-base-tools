@@ -7,6 +7,29 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-23
+
+### Fixed
+
+- **Changed binary files never showed as stale** — binaries were stored with 0 chars and 0 lines, so a changed image got no `analysisDelta` and its old summary ranked as if it were current. Text files now store `sizeChars`/`lineCount`, binaries only `sizeBytes`/`sizeBytesWhenAnalysed`, and unreadable files no size at all instead of a fake 0. The delta of a binary reads `+N bytes`, a file that switched type gets `now binary` or `now text`, and query weights binaries by byte size and shows `(Bytes: N)` instead of lines and chars (`lib/file-map.ts`, `lib/project-scanner.ts`, `lib/summary-merger.ts`, `lib/query-engine.ts`). Unchanged binaries stored with 0 chars and 0 lines get their byte size and byte baseline on the next scan without being re-analysed; changed ones get a byte baseline on their next analysis.
+- **Query staleness weight ignored a size of 0** — a file that grew from empty or was emptied kept a full semantic weight; 0 against a non-zero size now counts as fully changed (`lib/query-engine.ts`).
+
+## [1.7.0] - 2026-12-21
+
+### Changed
+
+- **Binary files are no longer inlined into batch files** — images, PDF, Office documents and other binaries (`lib/filetype.ts`, same classification as batch_file_tools 1.5.0) were read as UTF-8 and their bytes written into the batch. They are now listed after the text files under `--- Files without text content ---` as `<file path="…" type="image/png" bytes="…"/>` with a note to read them with a tool that supports their type, or to summarise them from path and type otherwise (always path and type in sampling mode) (`lib/sampler.ts`).
+- **Binary files are not parsed for refs and size** — `buildFileMap` parsed binary bytes as text, which filled `refs` with junk and inflated `sizeChars`, and with it the batch token estimates. Files are classified from their first 8000 bytes, so large media files are no longer read whole (`lib/file-map.ts`). Binaries analysed by an earlier version keep their old refs, size and summary until the file changes.
+- **`project-intel-analyst` reads the listed files without text content** — images via `batch_read`, PDFs via `Read` (retrying with `pages: "1-5"` only when `Read` asks for a range, since `pages` needs poppler installed); files no tool can read are summarised from path and type. `maxTurns` raised from 4 to 8 for the extra read; `effort: high` and `mcpServers` added.
+
+### Fixed
+
+- **A size or line count of 0 never became the analysis baseline** — `mergeSamplingResults` skipped falsy values, so an emptied file kept its old `sizeCharsWhenAnalysed`/`lineCountWhenAnalysed` and every later `analysisDelta` was computed against it (`lib/summary-merger.ts`).
+
+### Added
+
+- **`explorer` agent** — read-only search subagent that starts from `query`, returns relevant code quoted verbatim with line ranges, and lists what it searched (`agents/explorer.md`).
+
 ## [1.6.1] - 2026-10-05
 
 ### Changed
@@ -367,7 +390,9 @@ This version ports the project-intel tool from a slash-command CLI tool (origina
 
 - Removed hardcoded model name and summaries path from ignore patterns
 
-[unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.6.1...HEAD
+[unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.1...HEAD
+[1.7.1]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.0...ProjectIntelTools_v1.7.1
+[1.7.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.6.1...ProjectIntelTools_v1.7.0
 [1.6.1]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.6.0...ProjectIntelTools_v1.6.1
 [1.6.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.5.2...ProjectIntelTools_v1.6.0
 [1.5.2]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.5.1...ProjectIntelTools_v1.5.2
