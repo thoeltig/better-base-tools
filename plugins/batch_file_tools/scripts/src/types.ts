@@ -34,12 +34,17 @@ export const ReadRequest = z.object({
       .describe("'compact' (DEFAULT) — cheapest read; collapses lines and strips indent/whitespace runs, yet still a valid replace/replace_all anchor because batch_edit falls back to whitespace-normalized matching. 'verbatim' — the file's exact bytes, indentation and line endings included."),
     offset: z.number().int().min(1).optional()
       .describe("1-indexed start line (ignored for search)"),
-    count: z.number().int().min(1).optional()
+    count: z.number().int().min(0).optional()
       .describe("read: max lines to return; search: context lines around each match (default 0)"),
     searchTerm: z.string().min(1).optional()
-      .describe("If set: search file(s) for this string (case-insensitive); count=0 returns inline lineNum\\tContent per match; count>0 returns blocks with <!-- Line M to N, match at line K --> headers."),
+      .describe("If set: search file(s) for this literal text (case-sensitive, like batch_edit anchors; use searchRegex to ignore case; text with line breaks matches across lines); count adds that many context lines around each match. verbatim prints ripgrep-style lines, 'N:content' for matched lines and 'N-content' for context; compact collapses each run of consecutive lines into one 'N..M:content' line. All searches on one file are bundled into one result (verbatim if any of them asks for it), each with its own count and match count."),
+    searchRegex: z.string().min(1).optional()
+      .describe("Like searchTerm, but a JavaScript regular expression and case-insensitive (a pattern containing \\n matches across lines, ^ and $ still mean line start and end); mutually exclusive with searchTerm."),
   })
-  .strict();
+  .strict()
+  .refine(r => r.searchTerm === undefined || r.searchRegex === undefined, {
+    message: "searchTerm and searchRegex are mutually exclusive",
+  });
 export type ReadRequest = z.infer<typeof ReadRequest>;
 
 export const ReadInput = z.object({
@@ -48,6 +53,14 @@ export const ReadInput = z.object({
   .strict();
 export type ReadInput = z.infer<typeof ReadInput>;
 
+export const SearchCount = z.object({
+    search_term: z.string().optional(),
+    search_regex: z.string().optional(),
+    match_count: z.number().int().min(0),
+  })
+  .strict();
+export type SearchCount = z.infer<typeof SearchCount>;
+
 export const ReadResult = z.object({
     path: z.string().min(1).max(260)
       .describe("Absolute path"),
@@ -55,14 +68,20 @@ export const ReadResult = z.object({
     lines: z.number().int().min(0)
       .describe("Total line count (0 on error)"),
     returned_lines: z.number().int().min(0)
-      .describe("Returned line count; less than total for partial reads or search results"),
+      .describe("Source lines covered by content; compact output may span fewer physical lines"),
     truncated: z.boolean()
       .describe("True if count limited the output"),
     content: z.string(),
     match_count: z.number().int().min(0).optional()
-      .describe("Number of matches found (search mode only)"),
+      .describe("Distinct matched lines or multi-line ranges across all bundled searches (search mode only)"),
+    searches: z.array(SearchCount).optional()
+      .describe("Searches bundled into this result — all searches on one file with the same count — with their own match counts (search mode only)"),
     start_line: z.number().int().min(1).optional()
       .describe("1-indexed first line of the returned content (regular reads only)"),
+    media_type: z.string().optional()
+      .describe("MIME type when the file is returned as an image block instead of text content"),
+    size_bytes: z.number().int().min(0).optional()
+      .describe("File size in bytes (images only)"),
     error: FileError.optional(),
   })
   .strict();
@@ -73,6 +92,20 @@ export const ReadOutput = z.object({
   })
   .strict();
 export type ReadOutput = z.infer<typeof ReadOutput>;
+
+export interface ImageData {
+  readonly mimeType: string;
+  readonly base64: string;
+}
+
+/**
+ * ReadOutput plus raw file text per resolved path, for re-slicing on truncation, and image data per path.
+ * Internal; never sent to the client as structured content.
+ */
+export type ReadOutputWithSources = ReadOutput & {
+  readonly sources: ReadonlyMap<string, string>;
+  readonly images: ReadonlyMap<string, ImageData>;
+};
 
 export const OpType = z.enum([
     "replace",
@@ -240,15 +273,30 @@ export const AudienceType = z.enum([
   ]);
 export type AudienceType = z.infer<typeof AudienceType>;
 
+const ContentAnnotations = z.object({
+    audience: z.array(AudienceType).optional(),
+    priority: z.number().min(0.0).max(1.0).optional(),
+    lastModified: z.string().optional()
+  }).strip().strict();
+
 export const ToolContentResult = z.object({
     type: z.literal("text"),
     text: z.string(),
-    annotations: z.object({
-        audience: z.array(AudienceType).optional(),
-        priority: z.number().min(0.0).max(1.0).optional(),
-        lastModified: z.string().optional()
-    }).strip().strict().optional(),
+    annotations: ContentAnnotations.optional(),
     _meta: z.record(z.string(), z.unknown()).optional()
   }).strip().strict();
   
 export type ToolContentResult = z.infer<typeof ToolContentResult>;
+
+export const ImageToolContent = z.object({
+    type: z.literal("image"),
+    data: z.string().describe("Base64-encoded image bytes"),
+    mimeType: z.string(),
+    annotations: ContentAnnotations.optional(),
+    _meta: z.record(z.string(), z.unknown()).optional()
+  }).strip().strict();
+
+export type ImageToolContent = z.infer<typeof ImageToolContent>;
+
+/** Blocks batch_read may return: text for every result, plus one image block per image file. */
+export type ReadToolContent = ToolContentResult | ImageToolContent;

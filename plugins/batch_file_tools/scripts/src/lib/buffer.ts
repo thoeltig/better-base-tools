@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { resolveForWrite } from "./fs.js";
+import { classifyFile, nonTextFileMessage } from "./filetype.js";
 import { joinLines, LineEnding, splitLines } from "./lines.js";
 import { Reason } from "../types.js";
 
@@ -23,8 +24,12 @@ export async function loadBuffer(
   }
 
   try {
-    const content = await readFile(guard.resolvedPath, { encoding: "utf8" });
-    const split = splitLines(content);
+    const data = await readFile(guard.resolvedPath);
+    const fileType = classifyFile(data, guard.resolvedPath);
+    if (fileType.kind !== "text") {
+      throw new BufferLoadError("not_supported", `${nonTextFileMessage(fileType)}; batch_edit only edits text files`);
+    }
+    const split = splitLines(data.toString("utf8"));
     return {
       existed: true,
       exists: true,
@@ -34,6 +39,7 @@ export async function loadBuffer(
       resolvedPath: guard.resolvedPath,
     };
   } catch (err: unknown) {
+    if (err instanceof BufferLoadError) throw err;
     const e = err as NodeJS.ErrnoException;
     if (e.code === "ENOENT") {
       return {
@@ -46,7 +52,7 @@ export async function loadBuffer(
       };
     }
     if (e.code === "EISDIR") {
-      throw new BufferLoadError("is_directory", `Path is a directory: ${path}`);
+      throw new BufferLoadError("is_directory", "");
     }
     throw new BufferLoadError("io_error", e.message ?? String(err));
   }

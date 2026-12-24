@@ -1,6 +1,6 @@
 {
     "name": "project-intel-mcp-server",
-    "version": "1.5.2",
+    "version": "1.8.0",
     "license": "MIT",
     "author": "Thore Höltig",
     "description": "Lightweight reconnaissance system that provides direction before exploration. Query for relevant files before reading them - avoid expensive blind exploration and context pollution.",
@@ -29,10 +29,9 @@
     ],
     "scripts": {
         "build": "tsc",
-        "test": "tsc -p tsconfig.tests.json && node --enable-source-maps --test --test-reporter=./tests/helpers/reporter.js \"dist-tests/lib/**/*.test.js\"",
-        "test:watch": "tsc -p tsconfig.tests.json --watch & node --enable-source-maps --test --watch --test-reporter=./tests/helpers/reporter.js \"dist-tests/lib/**/*.test.js\"",
-        "typecheck": "tsc --noEmit",
-        "inspect": "npx @modelcontextprotocol/inspector node dist/index.js"
+        "test": "tsc -p tsconfig.tests.json && node --enable-source-maps --test \"dist-tests/lib/**/*.test.js\"",
+        "test:watch": "tsc -p tsconfig.tests.json --watch & node --enable-source-maps --test --watch \"dist-tests/lib/**/*.test.js\"",
+        "typecheck": "tsc --noEmit"
     },
     "dependencies": {
         "@modelcontextprotocol/sdk": "1.30.0",
@@ -43,6 +42,6 @@
         "typescript": "7.0.2"
     },
     "engines": {
-        "node": ">=20"
+        "node": ">=22.24.0"
     }
 }

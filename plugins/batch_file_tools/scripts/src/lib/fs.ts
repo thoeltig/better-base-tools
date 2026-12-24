@@ -1,15 +1,24 @@
-import { readFile, realpath, stat } from "node:fs/promises";
-import { basename, dirname, isAbsolute, relative, resolve, join } from "node:path";
+import { lstat, open, readFile, realpath, stat } from "node:fs/promises";
+import { classifyFile, SNIFF_BYTES } from "./filetype.js";
+import type { FileType, NonTextFileType } from "./filetype.js";
+import { basename, dirname, isAbsolute, relative, resolve, join, sep } from "node:path";
 import { homedir } from "node:os";
 import { Reason } from "../types.js";
 import { fileURLToPath } from "node:url";
 import type { Root, LoggingLevel } from "@modelcontextprotocol/sdk/types.js";
+import { looksLikeGlob } from "./glob.js";
 
-export interface ReadFileResult {
-  readonly ok: true;
-  readonly content: string;
-  readonly resolvedPath: string;
+const DANGLING_LINK = "EDANGLINGLINK";
+
+/** Display form of a path: forward slashes on Windows, unchanged on POSIX where `\` is a valid filename character. */
+export function forwardSlashes(p: string): string {
+  return p.split(sep).join("/");
 }
+
+/** A text file keeps only its decoded content, any other file only its raw bytes. */
+export type ReadFileResult =
+  | { readonly ok: true; readonly resolvedPath: string; readonly isText: true; readonly content: string }
+  | { readonly ok: true; readonly resolvedPath: string; readonly isText: false; readonly fileType: NonTextFileType; readonly data: Buffer };
 
 export interface ReadFileError {
   readonly ok: false;
@@ -25,7 +34,20 @@ export async function safeRealpath(p: string): Promise<string> {
   }
 }
 
-export async function readFileUtf8(
+/**
+ * Canonical path for exclude/allow checks, including not-yet-existing files.
+ * Glob patterns and unresolvable paths are returned unchanged; guardPath re-resolves the latter and rejects them.
+ */
+export async function canonicalRequestPath(p: string): Promise<string> {
+  if (looksLikeGlob(p)) return safeRealpath(p);
+  try {
+    return await realpathOfNearestExisting(p);
+  } catch {
+    return p;
+  }
+}
+
+export async function readFileClassified(
   inputPath: string,
   allowedDirectories: readonly string[],
 ): Promise<ReadFileResult | ReadFileError> {
@@ -33,10 +55,27 @@ export async function readFileUtf8(
   if (!guard.ok) return guard;
 
   try {
-    const content = await readFile(guard.resolvedPath, { encoding: "utf8" });
-    return { ok: true, content, resolvedPath: guard.resolvedPath };
+    const data = await readFile(guard.resolvedPath);
+    const fileType = classifyFile(data, guard.resolvedPath);
+    if (fileType.kind === "text") return { ok: true, resolvedPath: guard.resolvedPath, isText: true, content: data.toString("utf8") };
+    return { ok: true, resolvedPath: guard.resolvedPath, isText: false, fileType, data };
   } catch (err: unknown) {
-    return mapFsError(err, inputPath);
+    return mapFsError(err);
+  }
+}
+
+/** File type from the leading bytes only; undefined when the file cannot be read. */
+export async function sniffFileType(path: string): Promise<FileType | undefined> {
+  let handle;
+  try {
+    handle = await open(path, "r");
+    const buf = Buffer.alloc(SNIFF_BYTES);
+    const { bytesRead } = await handle.read(buf, 0, SNIFF_BYTES, 0);
+    return classifyFile(buf.subarray(0, bytesRead), path);
+  } catch {
+    return undefined;
+  } finally {
+    await handle?.close();
   }
 }
 
@@ -147,7 +186,7 @@ async function guardPath(
     return {
       ok: false,
       reason: "not_authorized",
-      message: `No allowed directories configured; refusing access to ${inputPath}`,
+      message: "no allowed directories configured",
     };
   }
 
@@ -155,19 +194,19 @@ async function guardPath(
     const absolute = resolve(expanded);
     const authPath = await realpathOfNearestExisting(absolute);
     if (!isPathAllowed(authPath, allowedDirectories)) {
-      return { ok: false, reason: "not_authorized", message: `Access denied: ${inputPath}` };
+      return { ok: false, reason: "not_authorized", message: "" };
     }
     const resolvedPath = options.allowMissing ? authPath : await realpath(absolute);
     return { ok: true, resolvedPath };
   } catch (err: unknown) {
-    return mapFsError(err, inputPath);
+    return mapFsError(err);
   }
 }
 
 export function isPathAllowed(realPath: string, allowedDirectories: readonly string[]): boolean {
   return allowedDirectories.some((dir) => {
     const rel = relative(dir, realPath);
-    return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+    return rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel));
   });
 }
 
@@ -186,6 +225,7 @@ export function isAccessible(
   return isPathAllowed(realPath, allowedDirectories);
 }
 
+/** Realpath of the nearest existing ancestor with the missing tail re-appended. Throws on a dangling link so it cannot authorize its target. */
 export async function realpathOfNearestExisting(absolute: string): Promise<string> {
   let current = absolute;
   const missing: string[] = [];
@@ -196,6 +236,9 @@ export async function realpathOfNearestExisting(absolute: string): Promise<strin
     } catch (err: unknown) {
       const e = err as NodeJS.ErrnoException;
       if (e.code !== "ENOENT") throw err;
+      if (await lstat(current).then(() => true, () => false)) {
+        throw Object.assign(new Error(`dangling link: ${current}`), { code: DANGLING_LINK });
+      }
       const parent = dirname(current);
       if (parent === current) throw err;
       missing.unshift(basename(current));
@@ -204,16 +247,16 @@ export async function realpathOfNearestExisting(absolute: string): Promise<strin
   }
 }
 
-function mapFsError(err: unknown, inputPath: string): ReadFileError {
+function mapFsError(err: unknown): ReadFileError {
   const e = err as NodeJS.ErrnoException;
   if (e.code === "ENOENT") {
-    return { ok: false, reason: "not_found", message: `File not found: ${inputPath}` };
+    return { ok: false, reason: "not_found", message: "" };
   }
   if (e.code === "EISDIR") {
-    return { ok: false, reason: "is_directory", message: `Path is a directory: ${inputPath}` };
+    return { ok: false, reason: "is_directory", message: "" };
   }
-  if (e.code === "EACCES" || e.code === "EPERM") {
-    return { ok: false, reason: "not_authorized", message: `Access denied: ${inputPath}` };
+  if (e.code === "EACCES" || e.code === "EPERM" || e.code === DANGLING_LINK) {
+    return { ok: false, reason: "not_authorized", message: "" };
   }
   return { ok: false, reason: "io_error", message: e.message ?? String(err) };
 }

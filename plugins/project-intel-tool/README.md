@@ -69,7 +69,7 @@ The session start hook runs `scanProject` automatically on every session. It det
 [Assistent message injected into the model's context]
 You should always use the 'query' MCP tool to explore the project because it will provide you a token efficient overview of the project structure, file sizes and interconnection between the files. The result will also provide you a quick overview of the used technologies, imports and exports, role and description of each file. The tool is designed to provide you an efficient way to know what files you need for a task without reading the full files.
 
-File map and structural information are always up to date, descriptions might need a reevaluation after file changes to check if the content still matches the summaries: 65 file summaries available, 10 file(s) changed, 1 file(s) without AI analysis
+File map and structural information are automatically updated, descriptions might need a reevaluation after file changes to check if the content still matches the summaries: 65 file summaries available, 10 file(s) changed, 1 file(s) without AI analysis
 ```
 
 **Status fields:** `N file summaries available` counts files with structural data in the knowledge base. `N file(s) changed` counts files where git or mtime shows changes since last scan. Structural data is already updated for these files, but semantic fields (summary, role, technologies) may be stale. `N file(s) without AI analysis` counts files that have structural data only, with semantic fields not yet populated. When nested sub-project `.knowledge/` bases exist anywhere below the current directory (counted recursively), the file count folds them in and reports the directory count, e.g. `648 file summaries available across 3 knowledge directories`. If the current directory has no knowledge base of its own yet but nested sub-projects do, the "not yet generated" message reports the nested total instead, e.g. `Project knowledge not yet generated in current folder but 619 file summaries available across 2 sub knowledge directories` — so the model knows there is data to `query` even though the local status looks empty.
@@ -87,8 +87,8 @@ Searches the knowledge base by keywords and returns a ranked list of files and d
 **Parameters:**
 | Parameter | Description | Default |
 |---|---|---|
-| `keywords` | Space-separated search terms | (required) |
-| `scope` | Limit results to files under this path | All directories |
+| `keywords` | Space-separated search terms; double quotes keep a term with spaces together (`"my folder/a.ts"`). File names and relative or absolute paths in either slash direction match the file itself above files that only reference it | (required) |
+| `scope` | Limit results to files under this directory (relative or absolute, either slash direction) | All directories |
 | `max` | Maximum number of results | 25 |
 | `format` | `grouped` or `flat` | `grouped` |
 | `role` | Filter by file role: `implementation`, `executable`, `helperScript`, `test`, `configuration`, `build`, `documentation`, `data` | All roles |
@@ -172,19 +172,23 @@ When MCP sampling is disabled, scan writes batch files to `.knowledge/batches/` 
 }
 ```
 
-Each batch file contains the output schema, the compact content of the files to analyse, and the summaries of related files as additional context. It carries no behavioural instructions — those live in the bundled `project-intel-analyst` agent. This mode works in all harnesses that support subagents. Alternatively the main agent can process the files and submit the analysis directly.
+Each batch file contains the output schema, the compact content of the files to analyse, and the summaries of related files as additional context. Files without text content (images, PDF, Office documents, other binaries) are not inlined: they are listed at the end under `--- Files without text content ---` as `<file path="…" type="image/png" bytes="…"/>` with a one-line note to read them with a tool that supports their type, or to summarise them from path and type otherwise. Apart from that note the batch carries no behavioural instructions — those live in the bundled `project-intel-analyst` agent. This mode works in all harnesses that support subagents. Alternatively the main agent can process the files and submit the analysis directly.
 
 #### The `project-intel-analyst` agent
 
-The plugin ships `agents/project-intel-analyst.md`, a purpose-built analysis subagent. A general-purpose subagent tends to re-read the source files that the batch already contains and to pad its reply with a recap, both of which cost tokens and dilute the summaries. The agent pins `model: haiku`, restricts `tools` to `Read`, `batch_read` and `submit_analysis`, and holds the analysis rules in one place instead of repeating them in every batch file.
+The plugin ships `agents/project-intel-analyst.md`, a purpose-built analysis subagent. A general-purpose subagent tends to re-read the source files that the batch already contains and to pad its reply with a recap, both of which cost tokens and dilute the summaries. The agent pins `model: haiku`, restricts `tools` to `Read`, `batch_read` and `submit_analysis`, and holds the analysis rules in one place instead of repeating them in every batch file. It opens only the batch file and the listed files without text content (images via `batch_read`, PDFs via `Read`); `maxTurns: 8` leaves room for that extra read.
 
 `batch_read` comes from the sibling [batch_file_tools](../batch_file_tools/README.md) plugin. It is preferred when present because it reports truncation, but `Read` is listed as a fallback so this plugin has no hard dependency on it.
+
+#### The `explorer` agent
+
+The plugin also ships `agents/explorer.md`, a read-only search subagent for the questions `query` alone does not answer ("where and how is X done"). It starts from `query`, confirms by reading, and returns the relevant code quoted verbatim with `path:start-end` ranges plus a list of what it searched, so the caller can edit with the quotes as anchors instead of re-reading the files. It pins `model: haiku` and restricts `tools` to `Read`, `Grep`, `Glob`, `batch_read` and `query`.
 
 ### Sampling mode (`PROJECT_INTEL_TOOL_MCP_SAMPLING=true`)
 
 When MCP sampling is enabled, scan runs analysis via the MCP sampling protocol and blocks until complete. A smaller, faster model (e.g. Haiku) is invoked per batch without any interaction from the main model. The main model sees only the final result — `"Scan complete. Analysed N file(s) in M batch(es)."` — and its context is not polluted by the analysis work. Progress notifications (`notifications/progress`) are sent per completed batch for harnesses that surface them to the user.
 
-This mode requires the harness to support MCP sampling. The `submit_analysis` tool is **not** registered in this mode.
+This mode requires the harness to support MCP sampling. The `submit_analysis` tool is **not** registered in this mode. The sampled model has no file tools, so files without text content are summarised from path and type only.
 
 ---
 
@@ -216,7 +220,7 @@ Knowledge is stored at `.knowledge/summaries.json`. For monorepos or projects wi
 
 Structural data is never stale. Session start always refreshes `sizeChars`, `lineCount`, `exports`, `imports`, and `refs` for all changed files.
 
-Semantic data (summary, role, technologies) can become stale when files change. Two signals indicate this: the session start reports `N file(s) changed`, and individual query results include `analysisDelta` (e.g. `+12 lines +340 chars`) when a file has been modified since its last analysis. A small delta suggests the description is likely still accurate; a large delta suggests a re-scan. The semantic weight penalty in scoring automatically de-prioritizes heavily changed files in results.
+Semantic data (summary, role, technologies) can become stale when files change. Two signals indicate this: the session start reports `N file(s) changed`, and individual query results include `analysisDelta` (e.g. `+12 lines +340 chars`, `+2048 bytes` for binary files like images, or `now binary`/`now text` when the file type switched) when a file has been modified since its last analysis. A small delta suggests the description is likely still accurate; a large delta suggests a re-scan. The semantic weight penalty in scoring automatically de-prioritizes heavily changed files in results.
 
 Good triggers for a re-scan are when session start reports a significant number of changed files, when query results feel outdated or miss recent additions, or after major structural changes such as a new subsystem or large refactor.
 
@@ -299,18 +303,7 @@ When querying, combine conceptual terms ("authentication session management") wi
 
 ## Requirements
 
-This project requires **Node.js >= v22** and the following dependencies:
-
-### Production Dependencies
-* `@modelcontextprotocol/sdk` (`1.29.0`) — Model Context Protocol SDK
-* `zod` (`4.4.3`) — Schema validation
-
-### Development Dependencies
-* `typescript` (`5.9.3`) — Static typing
-* `@types/node` (`25.0.1`) — Type definitions for Node
-* `tsx` (`4.22.4`) / `esbuild` (`0.28.0`) — TypeScript execution for the test runner
-
-Tests run on the Node.js built-in `node:test` runner (`npm test`); no external test framework is required.
+Node.js >= v22.24.0
 
 ---
 
@@ -320,7 +313,7 @@ Tests run on the Node.js built-in `node:test` runner (`npm test`); no external t
 Build the plugin scripts:
 ```bash
 cd plugins/project-intel-tool/scripts
-npm install
+npm ci
 npm run build
 ```
 Verify the plugin is correctly registered in your MCP configuration.

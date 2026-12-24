@@ -189,9 +189,15 @@ A 20-file-read, 15-edit session using native tools adds roughly 600k–800k char
 | Mode | Output | Use for |
 |---|---|---|
 | `compact` *(default)* | Single-line collapsed, stripped indent and consecutive whitespace | Information gathering and `replace`/`replace_all` anchor — cheapest read; whitespace differences resolved by `batch_edit`'s normalization fallback |
-| `verbatim` | Byte-exact file content | Full-file `replace`/`replace_all` anchor; sliced reads (`offset`+`count`) include `<!-- Read line X to Y ... -->` header for `replace_range`/`insert_at_line` anchoring |
+| `verbatim` | Byte-exact file content | Full-file `replace`/`replace_all` anchor; sliced reads (`offset`+`count`) include a `<!-- Line X to Y of N lines in ... -->` header for `replace_range`/`insert_at_line` anchoring |
 
-Requests also support glob and directory expansion, `offset` and `count` for pagination, and a `searchTerm` parameter for case-insensitive search (literal string or regex pattern). Search output format depends on `count`: `count=0` (default) returns each match as `lineNum\tcontent` on a single line; `count>0` returns context blocks — nearby windows are merged into one block, single-match blocks are annotated `<!-- Line M to N, match at line K -->`, merged multi-match blocks use `<!-- Line M to N -->` only. Files with no matches across a call are merged into a single `<!-- No match(es) found -->` output block.
+Requests also support glob and directory expansion and `offset`/`count` pagination. Header line numbers always refer to source lines, also in `compact` mode where the output spans fewer lines. An `offset` past the end of the file returns the last `count` lines (the last line without `count`); `count: 0` on a plain read means no limit.
+
+Search takes either `searchTerm` (case-sensitive literal text, matching like `batch_edit` anchors) or `searchRegex` (case-insensitive JavaScript regular expression, also the way to search a literal ignoring case); the two are mutually exclusive, and an invalid regex returns an `unparseable` error for that request. A `searchTerm` containing a line break, or a `searchRegex` containing `\n`, is matched across lines (line endings normalized to `\n`; `^`/`$` still mean line start and end), and each match is reported with its line range. `count` adds that many context lines around each match (default 0). Output follows ripgrep's `-n -C` format: in `verbatim` matched lines are printed as `N:content` and context lines as `N-content`; in `compact` each run of consecutive shown lines is collapsed into one `N..M:content` line (indent-sensitive files keep one `N:`/`N-` line per source line). All searches on one file are bundled into one result — each with its own `count`, in `verbatim` if any of them asks for it — showing each line once in line order, with a header listing each search that matched and its count. Files without matches are omitted; a search that matched in no file returns a single `<!-- No matches for 'term' -->` line, with a hint to use `searchRegex` when a literal `searchTerm` looks like a regex.
+
+Images (PNG, JPEG, GIF, WebP; extension and file signature must agree) are returned as an image block after a `<!-- Image 'path' (image/png, 12.3 KB) -->` header; `offset`/`count` do not apply. Files without text content — PDF, Office documents, other binaries — return a `not_supported` error naming a way to read them (native `Read` for PDFs, a converter such as `pandoc` for Office files). Searches skip binary files like ripgrep does; a search on a binary file named directly returns `not_supported`.
+
+Results follow request order. Errors use `<!-- Error <reason>: 'path' — detail -->`, where `not_found` shows the absolute path so a wrong resolution base is visible.
 
 The following example reads three files in a single call — a full compact read, a search, and a line-range slice.
 
@@ -203,9 +209,19 @@ The following example reads three files in a single call — a full compact read
 ]}
 ```
 
+Each result starts with a header line:
+
+```
+<!-- 120 lines in '/src/auth.ts' as compact -->
+<!-- '/src/user.ts' (88 lines) as verbatim — 'validateToken': 2 -->
+<!-- Line 40 to 59 of 210 lines in '/src/config.ts' as verbatim -->
+```
+
 ### `batch_edit`
 
 `batch_edit` applies multiple edits across multiple files in a single call. Operations run in two phases. Line-addressed operations execute first, sorted in descending order by anchor line so that insertions do not shift subsequent anchors. Content-addressed operations follow in input order.
+
+Only text files are edited. Images and other binary files return `not_supported`, since decoding them as text and writing them back would corrupt them; glob and folder edits skip them.
 
 | Op | Description |
 |---|---|
@@ -217,7 +233,7 @@ The following example reads three files in a single call — a full compact read
 
 Anchor matching for `replace` and `replace_all` uses a two-step fallback: exact string match first; if not found, a whitespace-normalized match (tabs, spaces, and newlines collapsed) against the original file content — the matched original text becomes the replacement target. This is what makes `compact` mode output a reliable anchor despite its whitespace stripping. Only if both steps fail is a `nearest_anchor` error returned, containing verbatim context around the closest match pasteable directly as the corrected `old` string.
 
-`stopOnError` is configurable at the root, file and op level. The lowest-defined level takes precedence and the default is to continue on error. Ops that already ran before the failing one are kept and written to disk; the failing op is reported as `error` and everything after it as `skipped`, so the `N/M ops successful` count always matches what landed. Dry-run mode can be enabled server-wide via `BATCH_TOOLS_DRY_RUN` (see [Configuration](#configuration)).
+`stopOnError` is configurable at the root, file and op level. The lowest-defined level takes precedence and the default is to continue on error. Ops that already ran before the failing one are kept and written to disk; the failing op is reported as `error` and everything after it as `skipped`, so the `N/M ops successful` count always matches what landed. A target file that does not exist and is not created by a `write` op in the same request fails once at file level as `<!-- Error not_found: '<absolute path>' -->`. Dry-run mode can be enabled server-wide via `BATCH_TOOLS_DRY_RUN` (see [Configuration](#configuration)).
 
 When a path falls outside the allowed directories the tool prompts for authorization with per-file options to allow access once or for the remainder of the session.
 
@@ -251,7 +267,7 @@ All options can be set via environment variable or command-line argument. Args a
 | `BATCH_TOOLS_MCP_STRUCTURED_CONTENT` | `--mcp-structured-content` | `false` | Include the raw result object as `structuredContent` in tool responses alongside `content[]`. Some harnesses surface `structuredContent` to the model instead of `content[]`, which re-wraps text and escapes newlines — leave disabled unless your harness handles both correctly. |
 | `BATCH_TOOLS_INCLUDE_PATHS` | `--include` | *(empty)* | Comma-separated paths added to the allow list. Accepts absolute, relative (resolved from the server cwd), and `~`-expanded paths; each is canonicalized (symlinks resolved). Grants access outside MCP roots but does **not** override `BATCH_TOOLS_EXCLUDE_PATHS`. |
 | `BATCH_TOOLS_EXCLUDE_PATHS` | `--exclude` | *(empty)* | Comma-separated files/folders placed behind an elicitation gate. Takes precedence over the allow list and `--include`: paths inside are **blocked** (returning `not_authorized`) until the user approves them via elicitation, even when inside an allowed root. Approving a folder lifts the gate for its whole subtree. Relative entries apply inside every allowed directory (MCP roots + `--include`); absolute/`~` entries match a fixed location. See [Path Access Control](#path-access-control). |
-| `BATCH_TOOLS_MAX_OUTPUT_TOKENS` | `--max-output-tokens` | `75000` | Maximum total formatted `batch_read` output in tokens. When the emitted content exceeds this limit, the overflowing read is truncated at a unit boundary — normal reads at a line boundary (header shows the reduced range, inline `<!-- Truncated at line N of M … -->` marker gives a re-read anchor), search reads at a match-block boundary (`<!-- Truncated: showing first K of M match block(s) … -->`) — and any reads that did not fit at all are listed in a trailing `<!-- Max output reached … -->` note. Set to `0` to disable. |
+| `BATCH_TOOLS_MAX_OUTPUT_TOKENS` | `--max-output-tokens` | `75000` | Maximum total formatted `batch_read` output in tokens. When the emitted content exceeds this limit, the overflowing read is truncated at a unit boundary — normal reads at a source-line boundary (`compact` output is re-formatted from the source, so the header shows the reduced source range and the inline `<!-- Truncated at line N of M … -->` marker gives a re-read anchor), search reads at a result-line boundary (`<!-- Truncated: showing first K of M result lines … -->`) — and any reads that did not fit at all are listed in a trailing `<!-- Max output reached … -->` note. Each image counts as a flat 4000 characters (~1600 tokens at the default `BATCH_TOOLS_CHARS_PER_TOKEN`) instead of its base64 size, since Claude Code downscales images. Set to `0` to disable. |
 | `BATCH_TOOLS_CHARS_PER_TOKEN` | `--chars-per-token` | `2.5` | Char-to-token ratio used to convert `BATCH_TOOLS_MAX_OUTPUT_TOKENS` into a character budget. |
 
 ### Recommended Claude Code setup
@@ -275,6 +291,8 @@ Claude Code keeps its built-in `Read`, `Edit` and `Write` tools registered along
 ```
 
 Use `.claude/settings.json` for a single project or `~/.claude/settings.json` for all of them. Until the built-ins are denied, a `PreToolUse` hook injects a short reminder whenever one of them is called; once they are denied the matcher stops firing and the reminder disappears.
+
+Denying `Read` also removes the only way to read PDFs and render notebooks: `batch_read` returns images, but answers PDF and Office files with `not_supported`. Keep `Read` allowed if the project relies on PDFs; the reminder stays silent for `.pdf` and `.ipynb` reads.
 
 ## Path Access Control
 
@@ -307,16 +325,7 @@ Read and edit approvals are tracked separately: approving a path for reading doe
 
 ## Requirements
 
-This project requires **Node.js >= v22** and the following dependencies:
-
-### Production Dependencies
-* `@modelcontextprotocol/sdk` (`1.29.0`) — Model Context Protocol SDK
-* `zod` (`3.25.76`) — Schema validation
-
-### Development Dependencies
-* `typescript` (`5.9.3`) — Static typing
-* `vitest` (`4.1.5`) — Testing framework
-* `@types/node` (`25.0.1`) — Type definitions for Node
+Node.js >= v22.24.0
 
 ---
 

@@ -2,6 +2,7 @@
 import { existsSync } from 'fs';
 import { basename, dirname, extname, relative, resolve } from 'path';
 import { getOrCreateSummaries } from './summary-merger.js';
+import { inScope, normalizePathTerm } from './query-keywords.js';
 import { 
   FileRole,
   FluentFile,
@@ -17,6 +18,8 @@ import {
 
 export function query(knowledgeDir: string, keywords: string[], scope: string | undefined, maxResults: number, role: FileRole | undefined, subKnowledgeOverride?: SubKnowledgeRef[]): ScoredFileSummary[] {
   const projectRoot = dirname(resolve(knowledgeDir));
+  const pathKeywords = keywords.map(k => normalizePathTerm(k, projectRoot));
+  const scopeTerm = scope ? normalizePathTerm(scope, projectRoot) : '';
   const scored: ScoredFileSummary[] = [];
   const visited = new Set<string>();
   
@@ -25,9 +28,9 @@ export function query(knowledgeDir: string, keywords: string[], scope: string | 
       if (summary.deleted) return;
       const relPath = relative(summaryProjectRoot, absPath).replace(/\\/g, '/');
       const prefixedPath = pathPrefix ? `${pathPrefix}/${relPath}`.replace(/\/\//g, '/') : relPath;
-      if (scope && !prefixedPath.startsWith(scope)) return;
+      if (!inScope(prefixedPath, scopeTerm)) return;
       if (role && summary.role !== role) return;
-      const score = calculateConfidence(keywords, prefixedPath, summary);
+      const score = calculateConfidence(keywords, prefixedPath, summary, pathKeywords);
       if (score > 0) {
         const { lastUpdated: _ld, ...summaryRest } = summary;
         scored.push({ fileScore: score, path: prefixedPath, ...summaryRest });
@@ -99,7 +102,7 @@ function groupScoredFiles(limited: ScoredFileSummary[]) : HierarchicalGrouping[]
       group.technologies = [...set];
     }
     const fileName = basename(item.path);
-    const { path: _p, technologies: _t, lastUpdated: _ld, deleted: _del, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lcwa, fileScore: _score, searchTags: _stags, ...restFields } = item;
+    const { path: _p, technologies: _t, lastUpdated: _ld, deleted: _del, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lcwa, sizeBytesWhenAnalysed: _sbwa, fileScore: _score, searchTags: _stags, ...restFields } = item;
     const f: GroupedScoredFileSummary = { fileName, ...restFields };
     group.files.push(f);
   });
@@ -122,7 +125,9 @@ function renderImports(imports: Record<string, string[]> | undefined): string | 
 function fileEntryToFluent(name: string, file: FluentFile, includeTech: boolean, verbosity: VerbosityType = 'full'): string {
   const showTech = verbosity !== 'structure' && includeTech && (file.technologies?.length ?? 0) > 0;
   const techStr = showTech ? ` | ${file.technologies!.join(', ')}` : '';
-  const meta = `<!-- ${name}${file.lineCount !== undefined ? ` (Lines: ${file.lineCount}, Chars: ${file.sizeChars})` : ''}${file.role ? ` [${file.role}]` : ''}${techStr} -->`;
+  const size = file.sizeBytes !== undefined ? ` (Bytes: ${file.sizeBytes})`
+    : file.lineCount !== undefined ? ` (Lines: ${file.lineCount}, Chars: ${file.sizeChars})` : '';
+  const meta = `<!-- ${name}${size}${file.role ? ` [${file.role}]` : ''}${techStr} -->`;
   const parts: string[] = [meta];
   if (verbosity !== 'structure' && file.summary) parts.push(file.summary);
   if (verbosity !== 'structure' && file.analysisDelta) parts.push(`unanalysed: ${file.analysisDelta}`);
@@ -151,13 +156,13 @@ export function outputToFluentText(output: FluentOutput, verbosity: VerbosityTyp
 function createFlatOutput(items: ScoredFileSummary[], verbosity: VerbosityType = 'full'): FluentOutput {
   return {
     total: items.length,
-    results: items.map(({ deleted: _del, lastUpdated: _ld, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lcwa, fileScore: _score, searchTags: _stags, ...rest }) => {
+    results: items.map(({ deleted: _del, lastUpdated: _ld, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lcwa, sizeBytesWhenAnalysed: _sbwa, fileScore: _score, searchTags: _stags, ...rest }) => {
       if (verbosity === 'structure') {
         const { summary: _s, technologies: _t, analysisDelta: _a, ...structRest } = rest;
         return structRest;
       }
       if (verbosity === 'semantic') {
-        const { imports: _i, exports: _e, refs: _r, lineCount: _lc, sizeChars: _sc, ...semanticRest } = rest;
+        const { imports: _i, exports: _e, refs: _r, lineCount: _lc, sizeChars: _sc, sizeBytes: _sb, ...semanticRest } = rest;
         return semanticRest;
       }
       return rest;
@@ -165,16 +170,22 @@ function createFlatOutput(items: ScoredFileSummary[], verbosity: VerbosityType =
   };
 }
 
-export function calculateConfidence(keywords: string[], itemPath: string, summary: any): number {
+/** Smaller size divided by larger, 1 when either is unknown; 0 against a non-zero size counts as fully changed. */
+function sizeRatio(baseline: number | undefined, current: number | undefined): number {
+  if (baseline === undefined || current === undefined) return 1;
+  const max = Math.max(baseline, current);
+  return max === 0 ? 1 : Math.min(baseline, current) / max;
+}
+
+/** pathKeywords holds the normalizePathTerm form of each keyword (same index) and is used for path scoring only. */
+export function calculateConfidence(keywords: string[], itemPath: string, summary: any, pathKeywords: string[] = keywords): number {
   let score = 0;
   const pathLower = itemPath.toLowerCase();
   const sumLower = (summary.summary || '').toLowerCase();
-  const baseline = summary.sizeCharsWhenAnalysed;
-  const current = summary.sizeChars;
-  const semanticWeight = (baseline && current)
-    ? Math.min(baseline, current) / Math.max(baseline, current)
-    : 1;
-  keywords.forEach(k => {
+  const semanticWeight = summary.sizeBytes !== undefined && summary.sizeBytesWhenAnalysed !== undefined
+    ? sizeRatio(summary.sizeBytesWhenAnalysed, summary.sizeBytes)
+    : sizeRatio(summary.sizeCharsWhenAnalysed, summary.sizeChars);
+  keywords.forEach((k, i) => {
     if (sumLower.includes(k)) score += 6 * semanticWeight;
     if (summary.searchTags?.some((t: string) => t.toLowerCase().includes(k))) score += 3 * semanticWeight;
     if (summary.exports?.some((e: string) => e.toLowerCase().includes(k))) score += 4;
@@ -184,9 +195,18 @@ export function calculateConfidence(keywords: string[], itemPath: string, summar
       if (names.some((name: string) => name.toLowerCase().includes(k))) score += 3;
     }
     if (summary.refs?.some((r: string) => r.toLowerCase().includes(k))) score += 3;
-    if (pathLower.includes(k)) score += 4;
+    score += pathMatchScore(pathKeywords[i] ?? k, pathLower);
     if (summary.technologies?.some((t: string) => t.toLowerCase().includes(k))) score += 2 * semanticWeight;
     if (summary.role?.toLowerCase().includes(k)) score += 2 * semanticWeight;
   });
   return score;
+}
+// Highest tier wins, so a keyword naming the file itself outranks files that only reference it
+// (content fields sum to at most 27 per keyword, 31 with a substring path hit).
+function pathMatchScore(keyword: string, pathLower: string): number {
+  if (keyword === '') return 0;
+  if (pathLower === keyword) return 50;
+  if (pathLower.endsWith(`/${keyword}`)) return 35;
+  if (keyword.includes('/') && `/${pathLower}/`.includes(`/${keyword}/`)) return 10;
+  return pathLower.includes(keyword) ? 4 : 0;
 }
