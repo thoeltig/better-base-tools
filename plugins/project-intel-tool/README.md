@@ -303,7 +303,7 @@ When querying, combine conceptual terms ("authentication session management") wi
 
 ## Requirements
 
-Node.js >= v20
+Node.js >= v22.24.0
 
 ---
 
