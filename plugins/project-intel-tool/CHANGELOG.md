@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
 ### Added
 
 - **Per-base config file** — `.knowledge/config.json` with `include`, `exclude` and `ignoredDirs` is read by every scan of that base (scan tool, both hooks, nested bases), with paths relative to the base's folder. Include wins and the deepest rule wins; `ignoredDirs` replaces the built-in list, only applies below an include and matches folder names case-insensitively on Windows. Files reached through a junction are checked by their real path too, so they stay out when the target is excluded. An invalid file skips that base and is reported with its reason at session start and in the `scan` output, while nested bases are still scanned; unknown keys and paths outside the base are warnings in the `scan` output. A folder excluded by a parent hides the nested bases inside it. Entries that a changed config excludes are marked deleted (`scripts/lib/knowledge-config.ts`, `scripts/lib/path-rules.ts`, `scripts/lib/project-scanner.ts`, `scripts/lib/knowledge-tree.ts`, `scripts/sessionstart-knowledge-check.ts`, `scripts/index.ts`, `scripts/types.ts`, `README.md`).
@@ -436,6 +438,7 @@ This version ports the project-intel tool from a slash-command CLI tool (origina
 - Removed hardcoded model name and summaries path from ignore patterns
 
 [unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.8.0...HEAD
+[1.9.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.8.0...ProjectIntelTools_v1.9.0
 [1.8.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.2...ProjectIntelTools_v1.8.0
 [1.7.2]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.1...ProjectIntelTools_v1.7.2
 [1.7.1]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.0...ProjectIntelTools_v1.7.1
