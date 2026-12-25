@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-25
+
 ### Fixed
 
 - **MCP server reported an outdated version** — the server version was hardcoded (`1.7.1`); it is now read from `scripts/package.json`, which every release bumps, so the MCP overview matches the plugin version (`scripts/index.ts`).
@@ -442,6 +444,7 @@ This version ports the project-intel tool from a slash-command CLI tool (origina
 - Removed hardcoded model name and summaries path from ignore patterns
 
 [unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.8.0...HEAD
+[1.9.1]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.9.0...ProjectIntelTools_v1.9.1
 [1.9.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.8.0...ProjectIntelTools_v1.9.0
 [1.8.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.2...ProjectIntelTools_v1.8.0
 [1.7.2]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.1...ProjectIntelTools_v1.7.2
