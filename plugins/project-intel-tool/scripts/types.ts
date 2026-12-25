@@ -4,6 +4,7 @@ export const KNOWLEDGE_DIRECTORY: string = '.knowledge';
 export const BATCHES_DIRECTORY: string = 'batches';
 export const SUMMARIES_FILE: string = 'summaries.json';
 export const SCAN_FILE: string = 'scan.json';
+export const CONFIG_FILE: string = 'config.json';
 export const FORMAT_FLAT: string = 'flat';
 export const FORMAT_GROUPED: string = 'grouped';
 export const FORMAT_VALUES = [FORMAT_FLAT, FORMAT_GROUPED] as const;
