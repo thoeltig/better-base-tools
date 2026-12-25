@@ -2,6 +2,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { scanProject, findKnowledgeDir, aggregateSubKnowledgeStats } from './lib/project-scanner.js';
+import { scanKnowledgeTree } from './lib/knowledge-tree.js';
+import type { ScanResult } from './lib/project-scanner.js';
 import { HookResponse, KNOWLEDGE_DIRECTORY } from './types.js';
 import { getHookScanConfig } from './lib/config.js';
 import { checkReadCapacity } from './lib/config-check.js';
@@ -59,16 +61,21 @@ async function main(): Promise<void> {
     return;
   }
 
-  const scanResult = await scanProject(cwd, knowledgeDir, config);
-  const { totalFilesInKnowledge, changedFilesCount, unanalyzedFilesCount } = scanResult.projectStats;
-  const { knowledgeBaseCount, totalEntries } = aggregateSubKnowledgeStats(scanResult.subKnowledge, cwd);
+  let skippedCount = 0;
+  const scanned = await scanKnowledgeTree(cwd, knowledgeDir, config, () => { skippedCount++; });
+  const sum = (pick: (s: ScanResult['projectStats']) => number): number =>
+    scanned.reduce((total, { result }) => total + pick(result.projectStats), 0);
+  const totalFilesInKnowledge = sum(s => s.totalFilesInKnowledge);
+  const changedFilesCount = sum(s => s.changedFilesCount);
+  const unanalyzedFilesCount = sum(s => s.unanalyzedFilesCount);
 
-  const totalKnowledgeDirs = 1 + knowledgeBaseCount;
+  const totalKnowledgeDirs = scanned.length;
   let statusMessage = totalKnowledgeDirs > 1
-    ? `${totalFilesInKnowledge + totalEntries} file summaries available across ${totalKnowledgeDirs} knowledge directories`
+    ? `${totalFilesInKnowledge} file summaries available across ${totalKnowledgeDirs} knowledge directories`
     : `${totalFilesInKnowledge} file summaries available`;
   if (changedFilesCount > 0) statusMessage += `, ${changedFilesCount} file(s) changed`;
   if (unanalyzedFilesCount > 0) statusMessage += `, ${unanalyzedFilesCount} file(s) without AI analysis`;
+  if (skippedCount > 0) statusMessage += `, ${skippedCount} nested knowledge director${skippedCount === 1 ? 'y' : 'ies'} not checked (in use by another session)`;
 
   const additionalContext = `You should always use the 'query' MCP tool to explore the project because it will provide you a token efficient overview of the project structure, file sizes and interconnection between the files. ` +
   `The result will also provide you a quick overview of the used technologies, imports and exports, role and description of each file. ` +

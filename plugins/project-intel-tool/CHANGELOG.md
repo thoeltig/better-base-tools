@@ -13,6 +13,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Changed
 
+- **Top-level scan and hooks cover nested knowledge bases** — `scan` analyses the files of all nested bases in one run and writes each result to the base owning the file; session start counts changed and unanalysed files of nested bases, and the Stop hook refreshes their structure. A nested base locked by another session is skipped and reported instead of failing the whole run (`scripts/lib/knowledge-tree.ts`, `scripts/lib/knowledge-tree.test.ts`, `scripts/lib/analysis-batch.ts`, `scripts/lib/sampler.ts`, `scripts/index.ts`, `scripts/sessionstart-knowledge-check.ts`, `scripts/stop-structure-refresh.ts`, `README.md`).
 - **Locks are keyed per knowledge directory and reentrant** — a process can hold the locks of several knowledge bases and re-acquire one it already holds; shutdown releases all of them. `scan` marks itself running before its first await, since the reentrant lock no longer blocks a second scan of the same process (`scripts/lib/lock.ts`, `scripts/lib/lock.test.ts`, `scripts/lib/project-scanner.ts`, `scripts/index.ts`).
 
 ### Fixed

@@ -58,7 +58,7 @@ This means the tool is useful from the moment it is installed, because file stru
 
 ## Session Start
 
-The session start hook runs `scanProject` automatically on every session. It detects new, modified, and deleted files via git log or filesystem mtime, writes updated structural data for all changed and new files, marks missing files as deleted in the knowledge base, and then reports status and injects instructions into the model's context.
+The session start hook runs `scanProject` automatically on every session, for the current folder's knowledge base and every nested knowledge base. It detects new, modified, and deleted files via git log or filesystem mtime (git runs in each base's own folder, so nested repositories are detected too), writes updated structural data for all changed and new files, marks missing files as deleted in the knowledge base, and then reports status and injects instructions into the model's context.
 
 **What the model receives at session start:**
 
@@ -72,7 +72,7 @@ You should always use the 'query' MCP tool to explore the project because it wil
 File map and structural information are automatically updated, descriptions might need a reevaluation after file changes to check if the content still matches the summaries: 65 file summaries available, 10 file(s) changed, 1 file(s) without AI analysis
 ```
 
-**Status fields:** `N file summaries available` counts files with structural data in the knowledge base. `N file(s) changed` counts files where git or mtime shows changes since last scan. Structural data is already updated for these files, but semantic fields (summary, role, technologies) may be stale. `N file(s) without AI analysis` counts files that have structural data only, with semantic fields not yet populated. When nested sub-project `.knowledge/` bases exist anywhere below the current directory (counted recursively), the file count folds them in and reports the directory count, e.g. `648 file summaries available across 3 knowledge directories`. If the current directory has no knowledge base of its own yet but nested sub-projects do, the "not yet generated" message reports the nested total instead, e.g. `Project knowledge not yet generated in current folder but 619 file summaries available across 2 sub knowledge directories` — so the model knows there is data to `query` even though the local status looks empty.
+**Status fields:** `N file summaries available` counts files with structural data in the knowledge base. `N file(s) changed` counts files where git or mtime shows changes since last scan. Structural data is already updated for these files, but semantic fields (summary, role, technologies) may be stale. `N file(s) without AI analysis` counts files that have structural data only, with semantic fields not yet populated. When nested sub-project `.knowledge/` bases exist anywhere below the current directory (counted recursively), the file count, the changed count and the without-analysis count fold them in and the directory count is reported, e.g. `648 file summaries available across 3 knowledge directories`. If the current directory has no knowledge base of its own yet but nested sub-projects do, the "not yet generated" message reports the nested total instead, e.g. `Project knowledge not yet generated in current folder but 619 file summaries available across 2 sub knowledge directories` — so the model knows there is data to `query` even though the local status looks empty.
 
 If the session start hook fails, for example because the MCP server is not correctly registered or the build is missing, the hook outputs: `Knowledge check failed — Could not check project knowledge status. Most likely an issue with the MCP server.`
 
@@ -137,13 +137,15 @@ Runs AI analysis on all new, modified, and unanalyzed files and populates semant
 | `scanLocation` | Sub-folder to analyze relative to project root | Entire project |
 
 **What it does:**
-1. Calls `scanProject` (same as session start): structural data updated, missing files soft-deleted
-2. Collects all files needing AI analysis: new files, modified files, files without semantic data
+1. Calls `scanProject` for the project and every nested knowledge base (same as session start): structural data updated, missing files soft-deleted
+2. Collects all files needing AI analysis from all these bases: new files, modified files, files without semantic data
 3. Parses each file to build a dependency graph (imports → refs between files in the scan set)
 4. Groups files by import cohesion (union-find) and topologically sorts within each group so dependencies are analyzed before dependents
 5. Injects already-analyzed dependencies as additional cross file context into each batch prompt
 6. Runs AI analysis per batch (see Scan Modes below)
-7. Merges semantic results into `.knowledge/summaries.json`
+7. Merges each semantic result into the `.knowledge/summaries.json` of the knowledge base that owns the file (the deepest one containing it)
+
+A top-level scan folds in nested knowledge bases: their files are batched together with the top-level files, so scanning in every sub-project is not needed. With `scanLocation` inside a sub-project only that sub-project's base (and bases below it) is scanned.
 
 Files are grouped by import cohesion: files that import each other or share an already-summarized dependency form a component via union-find. Within each component, files are topologically sorted so dependencies come before dependents. Components are packed into batches greedily by token budget; oversized components split in topological order. This ensures files that reference each other are analyzed together and each file's dependencies are visible — either as file content earlier in the same batch or as context summaries from a prior batch.
 
@@ -214,7 +216,7 @@ This mode requires the harness to support MCP sampling. The `submit_analysis` to
 ```
 
 The top four fields (`sizeChars`, `lineCount`, `exports`, `imports`) are always populated by session start. `imports` is a map of source path or package name to a list of imported names (e.g. `{"zod": ["z"], "src/lib/types.ts": ["SamplingBatch"]}`) for TypeScript/JavaScript; C# `using` directives resolve to file-path imports with named bindings where a match is found; unresolved namespace entries remain as namespace keys with empty arrays. `refs` captures intra-project file path mentions without named bindings: side-effect imports, dynamic `import()`, `require()` calls, and path mentions in markdown or text files. The semantic fields (`summary`, `role`, `technologies`) require scan. `analysisDelta` appears only when the file has been modified since its last semantic analysis. Internal fields (`sizeCharsWhenAnalysed`, `lineCountWhenAnalysed`, `searchTags`) are stored in the knowledge base but excluded from query output.
-Knowledge is stored at `.knowledge/summaries.json`. For monorepos or projects with sub-projects that have their own `.knowledge/` directories, query automatically aggregates across the entire nested tree of sub-project knowledge bases — recursing to any depth by following each base's recorded sub-knowledge refs. This works even before a top-level knowledge base has been scanned, since the first level of nested `.knowledge/` directories is discovered directly. Scanning from a location above such sub-projects creates its own top-level knowledge base and excludes the sub-projects' files entirely; scan inside a sub-project directory to update its knowledge base.
+Knowledge is stored at `.knowledge/summaries.json`. For monorepos or projects with sub-projects that have their own `.knowledge/` directories, query automatically aggregates across the entire nested tree of sub-project knowledge bases — recursing to any depth by following each base's recorded sub-knowledge refs. This works even before a top-level knowledge base has been scanned, since the first level of nested `.knowledge/` directories is discovered directly. A top-level scan also analyses the nested knowledge bases and writes each result to the base that owns the file; the top-level base never stores the files of a sub-project. Session start counts changes in nested bases, and git detection runs per base folder.
 
 ---
 

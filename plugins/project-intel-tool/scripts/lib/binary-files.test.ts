@@ -62,7 +62,7 @@ describe('binary files in sampling mode', () => {
       },
     } as unknown as McpServer;
     const batch = { files: ['a.ts', 'logo.png'], fileRefs: {}, contextFiles: [], estimatedTokens: 0 };
-    await runSampling([batch], server, join(root, '.knowledge'), root, new AbortController().signal);
+    await runSampling([batch], server, () => {}, root, new AbortController().signal);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain('--- Files without text content ---\nContent not included. Summarise each file from its path and type only.');
     expect(prompts[0]).not.toContain('Read each file with a tool');

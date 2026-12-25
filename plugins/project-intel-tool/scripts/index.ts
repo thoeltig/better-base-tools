@@ -8,8 +8,9 @@ import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import * as fs from 'fs';
 import * as path from 'path';
-import { scanProject, findKnowledgeDir, discoverSubKnowledge } from './lib/project-scanner.js';
-import { mergeSamplingResults, toAbsReal } from './lib/summary-merger.js';
+import { findKnowledgeDir, discoverSubKnowledge } from './lib/project-scanner.js';
+import { toAbsReal } from './lib/summary-merger.js';
+import { scanKnowledgeTree, collectKnowledgeBases, combinedFilesToScan, mergeRoutedResults } from './lib/knowledge-tree.js';
 import { runSampling, writeBatchFiles } from './lib/sampler.js';
 import { removeBatchDirectory } from './lib/batch-files.js';
 import {
@@ -35,7 +36,7 @@ import {
 import { generateQueryOutput, outputToFluentText, query } from './lib/query-engine.js';
 import { parseKeywords } from './lib/query-keywords.js';
 import { prepareAnalysisBatches } from './lib/analysis-batch.js';
-import { acquireLock, acquireLockWithWait, releaseLock, releaseAllLocks } from './lib/lock.js';
+import { acquireLock, releaseLock, releaseAllLocks } from './lib/lock.js';
 import { getExcludePaths, getIncludePaths, parseConfigArg, parseConfigArgRecord } from './lib/config.js';
 
 const server = new McpServer(
@@ -240,16 +241,19 @@ server.registerTool(
         writeMcpLogLine('warning', `scan — could not remove old batch files: ${err instanceof Error ? err.message : String(err)}`, 'scan');
       }
 
-      const projectRoot = path.dirname(path.resolve(knowledgeDir));
+      const projectRoot = toAbsReal(path.dirname(knowledgeDir), '.');
       const scanLocation = args.scanLocation ? path.resolve(root, args.scanLocation) : root;
       if (!toAbsReal(scanLocation, '.').startsWith(toAbsReal(root, '.'))) {
         return createOutputMessage(`scanLocation must be within the project root: ${root}`, true);
       }
-      const scanResult = await scanProject(scanLocation, knowledgeDir, scanConfig);
-      const { filesToScan } = scanResult;
+      const scanned = await scanKnowledgeTree(scanLocation, knowledgeDir, scanConfig, (dir, err) => {
+        writeMcpLogLine('warning', `scan — skipped ${dir}: ${err instanceof Error ? err.message : String(err)}`, 'scan');
+      });
+      const bases = scanned.map(s => s.base);
+      const filesToScan = combinedFilesToScan(scanned);
 
       if (filesToScan.length === 0) {
-        writeMcpLogLine('info', 'scan — up_to_date', 'scan');
+        writeMcpLogLine('info', `scan — up_to_date (${bases.length} knowledge base(s))`, 'scan');
         return createOutputMessage('All files are up to date. Use query to search.');
       }
 
@@ -260,18 +264,19 @@ server.registerTool(
         const samplerLog = (level: LoggingLevel, msg: string,) => writeMcpLogLine(level, msg, 'sampler');
         const onProgress = (done: number, total: number, msg: string) => reportProgress(extra, done, total, msg);
         try {
-          const batches = prepareAnalysisBatches(filesToScan, knowledgeDir, projectRoot, scanConfig);
+          const batches = prepareAnalysisBatches(filesToScan, bases, projectRoot, scanConfig);
+          const mergeLog = (level: LoggingLevel, msg: string) => writeMcpLogLine(level, msg, 'merge');
           await runSampling(
             batches,
             server,
-            knowledgeDir,
+            results => mergeRoutedResults(results, projectRoot, bases, mergeLog).then(() => undefined),
             projectRoot,
             shutdownController.signal,
             samplerLog,
             onProgress
           );
-          writeMcpLogLine('info', `scan complete — ${filesToScan.length} file(s) in ${batches.length} batch(es)`, 'scan');
-          return createOutputMessage(`Scan complete. Analysed ${filesToScan.length} file(s) in ${batches.length} batch(es). Use query to search.`);
+          writeMcpLogLine('info', `scan complete — ${filesToScan.length} file(s) in ${batches.length} batch(es) across ${bases.length} knowledge base(s)`, 'scan');
+          return createOutputMessage(`Scan complete. Analysed ${filesToScan.length} file(s) in ${batches.length} batch(es) across ${bases.length} knowledge base(s). Use query to search.`);
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
           writeMcpLogLine('error', `scan error — ${message}`, 'scan');
@@ -282,7 +287,7 @@ server.registerTool(
       }
 
       // Subagent mode: pre-populate structural data, write batch task files, return for main model orchestration
-      const batches = prepareAnalysisBatches(filesToScan, knowledgeDir, projectRoot, scanConfig);
+      const batches = prepareAnalysisBatches(filesToScan, bases, projectRoot, scanConfig);
       const batchFiles = writeBatchFiles(batches, knowledgeDir, projectRoot);
       writeMcpLogLine('info', `scan — wrote ${batches.length} batch file(s) for subagent analysis`, 'scan');
       const analysisInstructions = {
@@ -348,20 +353,16 @@ if (!USE_MCP_SAMPLING) {
       }
       const knowledgeDir = findKnowledgeDir(root) || path.join(root, KNOWLEDGE_DIRECTORY);
 
-      if (!await acquireLockWithWait(knowledgeDir)) {
-        return createOutputMessage('Wait for write timed out, try again in 10s', true);
-      }
       try {
-        const projectRoot = path.dirname(path.resolve(knowledgeDir));
-        mergeSamplingResults(knowledgeDir, args.results as SamplingFileSummary[], projectRoot);
-        writeMcpLogLine('info', `submit_analysis — merged ${args.results.length} file(s)`, 'submit');
-        return createOutputMessage(`Analysis for ${args.results.length} files submitted successfully`);
+        const projectRoot = toAbsReal(path.dirname(knowledgeDir), '.');
+        const log = (level: LoggingLevel, msg: string) => writeMcpLogLine(level, msg, 'submit');
+        const merged = await mergeRoutedResults(args.results as SamplingFileSummary[], projectRoot, collectKnowledgeBases(knowledgeDir), log);
+        writeMcpLogLine('info', `submit_analysis — merged ${merged} of ${args.results.length} file(s)`, 'submit');
+        return createOutputMessage(`Analysis for ${merged} of ${args.results.length} files submitted successfully`);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         writeMcpLogLine('error', `submit_analysis error — ${message}`, 'submit');
         return createOutputMessage(message, true);
-      } finally {
-        releaseLock(knowledgeDir);
       }
     }
   );
