@@ -40,10 +40,20 @@ import { prepareAnalysisBatches } from './lib/analysis-batch.js';
 import { acquireLock, releaseLock, releaseAllLocks } from './lib/lock.js';
 import { parseConfigArg, parseConfigArgRecord } from './lib/config.js';
 
+/** Plugin version from scripts/package.json, which every release bumps, so the MCP overview matches plugin.json. */
+function readServerVersion(): string {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  } catch (err: unknown) {
+    console.error(`project-intel-mcp-server: cannot read version from package.json: ${err instanceof Error ? err.message : String(err)}`);
+    return 'unknown';
+  }
+}
+
 const server = new McpServer(
   { 
     name: 'project-intel-mcp-server', 
-    version: '1.7.1' 
+    version: readServerVersion() 
   },
   { 
     capabilities: { 

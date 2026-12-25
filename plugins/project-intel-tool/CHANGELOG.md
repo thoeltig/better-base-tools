@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- **MCP server reported an outdated version** — the server version was hardcoded (`1.7.1`); it is now read from `scripts/package.json`, which every release bumps, so the MCP overview matches the plugin version (`scripts/index.ts`).
+
 ## [1.9.0] - 2026-12-25
 
 ### Added
