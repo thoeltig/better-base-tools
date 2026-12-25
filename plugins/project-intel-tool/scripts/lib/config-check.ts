@@ -130,3 +130,16 @@ export function checkReadCapacity(env: NodeJS.ProcessEnv): string | null {
     `A subagent reading a batch file over that cap gets it silently truncated and analyses files whose content it never saw. ` +
     `Inform the user to either raise ${advice}, or lower ${ENV_MAX_BATCH_TOKENS} to at most ${Math.floor(smallest / charsPerToken)}.`;
 }
+
+const REMOVED_PATH_ENVS = ['PROJECT_INTEL_TOOL_INCLUDE_PATHS', 'PROJECT_INTEL_TOOL_EXCLUDE_PATHS'] as const;
+
+/**
+ * Warns when the include/exclude env vars of earlier versions are still set; they are no longer read, so the
+ * user would otherwise keep expecting folders to be excluded. Returns null when neither is set.
+ */
+export function checkRemovedPathEnv(env: NodeJS.ProcessEnv): string | null {
+  const stillSet = REMOVED_PATH_ENVS.filter(name => (env[name] ?? '') !== '');
+  if (stillSet.length === 0) return null;
+  return `Config warning: ${stillSet.join(' and ')} ${stillSet.length === 1 ? 'is' : 'are'} no longer read. ` +
+    `Move the paths to "include" / "exclude" in .knowledge/config.json (paths relative to the knowledge base folder).`;
+}
