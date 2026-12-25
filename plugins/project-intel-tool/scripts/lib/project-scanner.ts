@@ -101,7 +101,7 @@ function shouldIgnore(name: string): boolean {
   return IGNORED_DIRS.has(name);
 }
 
-function isWithinDir(filePath: string, dir: string): boolean {
+export function isWithinDir(filePath: string, dir: string): boolean {
   const rel = path.relative(dir, filePath);
   return !rel.startsWith('..') && !path.isAbsolute(rel);
 }
@@ -126,13 +126,19 @@ function resolveConfigPaths(
   return { includes, excludes };
 }
 
-function isGitRepository(): boolean {
-  try { execSync('git rev-parse --git-dir', { stdio: 'ignore' }); return true; }
+// Git must run where the scanned folder lives: a nested repo or non-repo folder differs from the process cwd.
+function gitCwdOf(location: string): string {
+  try { return fs.statSync(location).isDirectory() ? location : path.dirname(location); }
+  catch { return path.dirname(location); }
+}
+
+function isGitRepository(cwd: string): boolean {
+  try { execSync('git rev-parse --git-dir', { stdio: 'ignore', cwd }); return true; }
   catch { return false; }
 }
 
-function getGitRoot(): string {
-  return execSync('git rev-parse --show-toplevel', { encoding: 'utf-8' }).trim();
+function getGitRoot(cwd: string): string {
+  return execSync('git rev-parse --show-toplevel', { encoding: 'utf-8', cwd }).trim();
 }
 
 function toRelative(absPath: string, projectRoot: string): string {
@@ -149,10 +155,11 @@ function getSummaryFileMap(summaries: SummariesData): Map<string, Date> {
 
 function getFilesFromGit(location: string, summaries: SummariesData, projectRoot: string, excludeAbsPaths: string[]): Files {
   const files: Files = { new: [], modified: [], deleted: [] };
+  const cwd = gitCwdOf(location);
   try {
-    const gitRoot = getGitRoot();
+    const gitRoot = getGitRoot(cwd);
     const gitLocation = location.replace(/\\/g, '/');
-    const tracked = execSync(`git -c core.quotepath=false ls-files --full-name -- "${gitLocation}"`, { encoding: 'utf-8' })
+    const tracked = execSync(`git -c core.quotepath=false ls-files --full-name -- "${gitLocation}"`, { encoding: 'utf-8', cwd })
       .trim().split('\n').filter(Boolean)
       .filter(f => !f.split('/').some(shouldIgnore))
       .map(f => toAbsReal(projectRoot, path.resolve(gitRoot, f)))
@@ -169,7 +176,7 @@ function getFilesFromGit(location: string, summaries: SummariesData, projectRoot
 
     const output = execSync(
       `git -c core.quotepath=false log --format=%ai --name-only --since="${since.toISOString()}" -- "${gitLocation}"`,
-      { encoding: 'utf-8' }
+      { encoding: 'utf-8', cwd }
     );
 
     const modifiedMap = new Map<string, Date>();
@@ -291,6 +298,16 @@ function getFilesFromFileSystem(
   }
 }
 
+/** Outermost knowledge base strictly between projectRoot and location (inclusive), which discoverSubKnowledge cannot see. */
+function enclosingSubKnowledge(location: string, projectRoot: string): SubKnowledgeRef | undefined {
+  let found: string | undefined;
+  for (let dir = location; isWithinDir(dir, projectRoot) && path.relative(projectRoot, dir) !== ''; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE))) found = dir;
+  }
+  if (!found) return undefined;
+  return { location: toRelative(found, projectRoot), knowledgeDir: toRelative(path.join(found, KNOWLEDGE_DIRECTORY), projectRoot) };
+}
+
 export function findKnowledgeDir(location: string): string | undefined {
   const candidate = path.join(location, KNOWLEDGE_DIRECTORY);
   if (fs.existsSync(path.join(candidate, SUMMARIES_FILE))) {
@@ -343,6 +360,33 @@ export async function scanProject(
   }
 }
 
+/** Sub-projects whose own knowledge base exists; a ref whose summaries file is gone belongs to the parent again. */
+function ownedSubProjectPaths(refs: SubKnowledgeRef[], projectRoot: string): string[] {
+  return refs
+    .filter(r => fs.existsSync(path.join(path.resolve(projectRoot, r.knowledgeDir), SUMMARIES_FILE)))
+    .map(r => path.resolve(projectRoot, r.location));
+}
+
+function collectFiles(
+  location: string,
+  summaries: SummariesData,
+  projectRoot: string,
+  excludeAbsPaths: string[],
+  includeAbsPaths: string[]
+): Files {
+  if (!isGitRepository(gitCwdOf(location))) return getFilesFromFileSystem(location, summaries, projectRoot, excludeAbsPaths);
+  const files = getFilesFromGit(location, summaries, projectRoot, excludeAbsPaths);
+  for (const inclPath of includeAbsPaths) {
+    if (fs.existsSync(inclPath)) {
+      const inclFiles = getFilesFromFileSystem(inclPath, summaries, projectRoot, excludeAbsPaths);
+      files.new.push(...inclFiles.new);
+      files.modified.push(...inclFiles.modified);
+      files.deleted.push(...inclFiles.deleted);
+    }
+  }
+  return files;
+}
+
 function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig: ScanConfig): ScanResult {
   const projectRoot = toAbsReal(path.dirname(knowledgeDir), '.');
   const summaries = getOrCreateSummaries(knowledgeDir, projectRoot);
@@ -357,13 +401,13 @@ function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig:
   }
 
   const detectedSubKnowledge: SubKnowledgeRef[] = [...summaries.subKnowledge];
-  let files: Files;
 
   const { includes: includeAbsPaths, excludes: excludeAbsPaths } = resolveConfigPaths(
     scanConfig.includePaths, scanConfig.excludePaths, resolvedLocation
   );
   const baseExcludePaths = [...excludeAbsPaths, path.resolve(knowledgeDir)];
-  const boundaryRefs = discoverSubKnowledge(resolvedLocation, projectRoot, baseExcludePaths);
+  const enclosingRef = fs.statSync(resolvedLocation).isDirectory() ? enclosingSubKnowledge(resolvedLocation, projectRoot) : enclosingSubKnowledge(path.dirname(resolvedLocation), projectRoot);
+  const boundaryRefs = [...(enclosingRef ? [enclosingRef] : []), ...discoverSubKnowledge(resolvedLocation, projectRoot, baseExcludePaths)];
   const knownKnowledgeDirs = new Set(detectedSubKnowledge.map(r => r.knowledgeDir));
   for (const ref of boundaryRefs) {
     if (!knownKnowledgeDirs.has(ref.knowledgeDir)) {
@@ -371,23 +415,19 @@ function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig:
       knownKnowledgeDirs.add(ref.knowledgeDir);
     }
   }
-  const allExcludePaths = [...baseExcludePaths, ...boundaryRefs.map(r => path.resolve(projectRoot, r.location))];
+  const subProjectPaths = ownedSubProjectPaths(detectedSubKnowledge, projectRoot);
+  const allExcludePaths = [...baseExcludePaths, ...subProjectPaths];
 
-  if (isGitRepository()) {
-    files = getFilesFromGit(resolvedLocation, summaries, projectRoot, allExcludePaths);
-    for (const inclPath of includeAbsPaths) {
-      if (fs.existsSync(inclPath)) {
-        const inclFiles = getFilesFromFileSystem(inclPath, summaries, projectRoot, allExcludePaths);
-        files.new.push(...inclFiles.new);
-        files.modified.push(...inclFiles.modified);
-        files.deleted.push(...inclFiles.deleted);
-      }
-    }
-  } else {
-    files = getFilesFromFileSystem(resolvedLocation, summaries, projectRoot, allExcludePaths);
-  }
+  // A location inside a sub-project belongs to that sub base; the excludes only apply below the start folder
+  const files: Files = isPathExcluded(resolvedLocation, subProjectPaths)
+    ? { new: [], modified: [], deleted: [] }
+    : collectFiles(resolvedLocation, summaries, projectRoot, allExcludePaths, includeAbsPaths);
 
-  files.deleted = [...new Set(files.deleted)];
+  // Entries written before a sub-project got its own base belong to that base now; git mode would keep them forever
+  const strayEntries = [...summaries.files.entries()]
+    .filter(([absPath, v]) => !v.deleted && isPathExcluded(absPath, subProjectPaths))
+    .map(([absPath]) => absPath);
+  files.deleted = [...new Set([...files.deleted, ...strayEntries])];
 
   if (files.deleted.length > 0) {
     markFilesAsDeleted(files.deleted, summaries, knowledgeDir, projectRoot);

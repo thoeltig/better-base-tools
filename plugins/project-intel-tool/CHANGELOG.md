@@ -17,6 +17,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Fixed
 
+- **Git detection used the session cwd** — nested repositories and non-repo sub folders showed no changes when scanned from a parent; git now runs in the scanned folder (`scripts/lib/project-scanner.ts`).
+- **Scan location inside a sub-project merged its files into the parent base** — only sub-projects found below the location were excluded; every sub-project with a knowledge base is now excluded, including one enclosing the location that the parent did not reference yet (`scripts/lib/project-scanner.ts`, `scripts/lib/project-scanner.test.ts`).
+- **Parent base kept entries of a sub-project in git repositories** — entries written before a sub-project got its own knowledge base stayed in the parent and were proposed for analysis on every scan; they are now marked deleted in the parent (`scripts/lib/project-scanner.ts`).
 - **Paths with 8.3 short names did not match git's paths** — `toAbsReal` now uses the native realpath, which expands short names and fixes case, and resolves missing paths through their deepest existing ancestor (`scripts/lib/summary-merger.ts`).
 - **Batch files outlived their scan** — old batch files were only deleted when a scan wrote new ones, so they stayed after a scan that found nothing to analyse or ran in sampling mode. Every scan now deletes the batch folder first and logs a failed deletion instead of ignoring it (`scripts/index.ts`, `scripts/lib/sampler.ts`, `scripts/lib/batch-files.test.ts`, `README.md`).
 
