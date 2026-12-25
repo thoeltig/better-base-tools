@@ -3,7 +3,7 @@ import { expect } from '../tests/helpers/expect.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { acquireLock, releaseLock, acquireLockWithWait } from './lock.js';
+import { acquireLock, releaseLock, releaseAllLocks, acquireLockWithWait } from './lock.js';
 
 const LOCK_FILE = 'summaries.lock';
 
@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  releaseLock();
+  releaseAllLocks();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
@@ -71,18 +71,57 @@ describe('releaseLock', () => {
     acquireLock(tmpDir);
     const lockPath = path.join(tmpDir, LOCK_FILE);
     expect(fs.existsSync(lockPath)).toBe(true);
-    releaseLock();
+    releaseLock(tmpDir);
     expect(fs.existsSync(lockPath)).toBe(false);
   });
 
   it('does not throw when called with no active lock', () => {
-    expect(() => releaseLock()).not.toThrow();
+    expect(() => releaseLock(tmpDir)).not.toThrow();
   });
 
   it('allows re-acquisition after release', () => {
     acquireLock(tmpDir);
-    releaseLock();
+    releaseLock(tmpDir);
     expect(acquireLock(tmpDir)).toBe(true);
+  });
+
+  it('is reentrant: the file stays until the last release', () => {
+    const lockPath = path.join(tmpDir, LOCK_FILE);
+    expect(acquireLock(tmpDir)).toBe(true);
+    expect(acquireLock(tmpDir)).toBe(true);
+    releaseLock(tmpDir);
+    expect(fs.existsSync(lockPath)).toBe(true);
+    releaseLock(tmpDir);
+    expect(fs.existsSync(lockPath)).toBe(false);
+  });
+
+  it('releasing one directory does not affect another', () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-test-other-'));
+    try {
+      acquireLock(tmpDir);
+      acquireLock(other);
+      releaseLock(other);
+      expect(fs.existsSync(path.join(tmpDir, LOCK_FILE))).toBe(true);
+      expect(fs.existsSync(path.join(other, LOCK_FILE))).toBe(false);
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('releaseAllLocks', () => {
+  it('removes every held lock regardless of count', () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-test-other-'));
+    try {
+      acquireLock(tmpDir);
+      acquireLock(tmpDir);
+      acquireLock(other);
+      releaseAllLocks();
+      expect(fs.existsSync(path.join(tmpDir, LOCK_FILE))).toBe(false);
+      expect(fs.existsSync(path.join(other, LOCK_FILE))).toBe(false);
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
   });
 });
 

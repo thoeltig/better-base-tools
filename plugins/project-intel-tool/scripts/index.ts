@@ -35,7 +35,7 @@ import {
 import { generateQueryOutput, outputToFluentText, query } from './lib/query-engine.js';
 import { parseKeywords } from './lib/query-keywords.js';
 import { prepareAnalysisBatches } from './lib/analysis-batch.js';
-import { acquireLock, acquireLockWithWait, releaseLock } from './lib/lock.js';
+import { acquireLock, acquireLockWithWait, releaseLock, releaseAllLocks } from './lib/lock.js';
 import { getExcludePaths, getIncludePaths, parseConfigArg, parseConfigArgRecord } from './lib/config.js';
 
 const server = new McpServer(
@@ -83,7 +83,7 @@ async function shutdown(source: string): Promise<void> {
   try {
     console.error(`project-intel-mcp-server: Release resources`);
     shutdownController.abort();
-    releaseLock();
+    releaseAllLocks();
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`Error releasing resources from project-intel-mcp-server: ${message}`);
@@ -228,6 +228,8 @@ server.registerTool(
     if (!root) {
       return createOutputMessage('No MCP roots available. Cannot determine project location.', true);
     }
+    // Set before the first await: the reentrant root lock no longer stops a second scan of this process
+    isScanning = true;
     try {
       const knowledgeDir = findKnowledgeDir(root) || path.join(root, KNOWLEDGE_DIRECTORY);
 
@@ -255,7 +257,6 @@ server.registerTool(
         if (!acquireLock(knowledgeDir)) {
           return createOutputMessage('A scan is already in progress for this project.');
         }
-        isScanning = true;
         const samplerLog = (level: LoggingLevel, msg: string,) => writeMcpLogLine(level, msg, 'sampler');
         const onProgress = (done: number, total: number, msg: string) => reportProgress(extra, done, total, msg);
         try {
@@ -276,8 +277,7 @@ server.registerTool(
           writeMcpLogLine('error', `scan error — ${message}`, 'scan');
           return createOutputMessage(message, true);
         } finally {
-          isScanning = false;
-          releaseLock();
+          releaseLock(knowledgeDir);
         }
       }
 
@@ -318,6 +318,8 @@ server.registerTool(
       const message = err instanceof Error ? err.message : String(err);
       writeMcpLogLine('error', `scan error — ${message}`, 'scan');
       return createOutputMessage(message, true);
+    } finally {
+      isScanning = false;
     }
   }
 );
@@ -359,7 +361,7 @@ if (!USE_MCP_SAMPLING) {
         writeMcpLogLine('error', `submit_analysis error — ${message}`, 'submit');
         return createOutputMessage(message, true);
       } finally {
-        releaseLock();
+        releaseLock(knowledgeDir);
       }
     }
   );

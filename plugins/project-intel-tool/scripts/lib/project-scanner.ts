@@ -339,7 +339,7 @@ export async function scanProject(
   try {
     return scanProjectUnlocked(location, knowledgeDir, scanConfig);
   } finally {
-    releaseLock();
+    releaseLock(knowledgeDir);
   }
 }
 

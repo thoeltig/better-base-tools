@@ -11,6 +11,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - **Session end hook removes batch files** — when a session closes, the hook deletes `.knowledge/batches/`, whose files hold full copies of source files (`scripts/session-end-cleanup.ts`, `scripts/lib/batch-files.ts`, `hooks/hooks.json`, `scripts/tsconfig.json`).
 
+### Changed
+
+- **Locks are keyed per knowledge directory and reentrant** — a process can hold the locks of several knowledge bases and re-acquire one it already holds; shutdown releases all of them. `scan` marks itself running before its first await, since the reentrant lock no longer blocks a second scan of the same process (`scripts/lib/lock.ts`, `scripts/lib/lock.test.ts`, `scripts/lib/project-scanner.ts`, `scripts/index.ts`).
+
 ### Fixed
 
 - **Paths with 8.3 short names did not match git's paths** — `toAbsReal` now uses the native realpath, which expands short names and fixes case, and resolves missing paths through their deepest existing ancestor (`scripts/lib/summary-merger.ts`).

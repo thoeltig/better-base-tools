@@ -6,7 +6,7 @@ import * as path from 'path';
 import assert from 'node:assert/strict';
 import { discoverSubKnowledge, scanProject } from './project-scanner.js';
 import { getOrCreateSummaries, toAbsReal } from './summary-merger.js';
-import { releaseLock } from './lock.js';
+import { releaseAllLocks } from './lock.js';
 import { DEFAULT_SCAN_CONFIG, FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
 
 let root: string;
@@ -82,7 +82,7 @@ describe('scanProject', () => {
   });
 
   afterEach(() => {
-    releaseLock();
+    releaseAllLocks();
     process.chdir(originalCwd);
     if (originalCeiling === undefined) delete process.env['GIT_CEILING_DIRECTORIES'];
     else process.env['GIT_CEILING_DIRECTORIES'] = originalCeiling;
