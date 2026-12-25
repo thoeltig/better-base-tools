@@ -12,7 +12,7 @@ import { DEFAULT_SCAN_CONFIG, FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE }
 let root: string;
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pi-disc-')));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pi-disc-')));
 });
 
 afterEach(() => {

@@ -13,7 +13,7 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 let root: string;
 
 before(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'pit-binary-')));
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'pit-binary-')));
   writeFileSync(join(root, 'a.ts'), 'export const a = 1;\n');
   writeFileSync(join(root, 'logo.png'), PNG);
   writeFileSync(join(root, 'spec.pdf'), '%PDF-1.7\n');

@@ -11,7 +11,7 @@ let root: string;
 let knowledgeDir: string;
 
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'pit-batches-')));
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'pit-batches-')));
   knowledgeDir = join(root, '.knowledge');
   mkdirSync(knowledgeDir);
   writeFileSync(join(root, 'a.ts'), 'export const a = 1;\n');
