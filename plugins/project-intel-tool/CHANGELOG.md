@@ -7,6 +7,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- **Session end hook removes batch files** — when a session closes, the hook deletes `.knowledge/batches/`, whose files hold full copies of source files (`scripts/session-end-cleanup.ts`, `scripts/lib/batch-files.ts`, `hooks/hooks.json`, `scripts/tsconfig.json`).
+
+### Fixed
+
+- **Batch files outlived their scan** — old batch files were only deleted when a scan wrote new ones, so they stayed after a scan that found nothing to analyse or ran in sampling mode. Every scan now deletes the batch folder first and logs a failed deletion instead of ignoring it (`scripts/index.ts`, `scripts/lib/sampler.ts`, `scripts/lib/batch-files.test.ts`, `README.md`).
+
 ## [1.8.0] - 2026-12-24
 
 ### Changed

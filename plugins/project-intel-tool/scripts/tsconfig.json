@@ -28,7 +28,8 @@
     "lib/**/*",
     "index.ts",
     "sessionstart-knowledge-check.ts",
-    "stop-structure-refresh.ts"
+    "stop-structure-refresh.ts",
+    "session-end-cleanup.ts"
   ],
   "exclude": [
     "node_modules",

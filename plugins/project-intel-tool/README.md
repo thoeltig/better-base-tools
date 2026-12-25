@@ -174,6 +174,8 @@ When MCP sampling is disabled, scan writes batch files to `.knowledge/batches/` 
 
 Each batch file contains the output schema, the compact content of the files to analyse, and the summaries of related files as additional context. Files without text content (images, PDF, Office documents, other binaries) are not inlined: they are listed at the end under `--- Files without text content ---` as `<file path="…" type="image/png" bytes="…"/>` with a one-line note to read them with a tool that supports their type, or to summarise them from path and type otherwise. Apart from that note the batch carries no behavioural instructions — those live in the bundled `project-intel-analyst` agent. This mode works in all harnesses that support subagents. Alternatively the main agent can process the files and submit the analysis directly.
 
+Batch files hold full copies of source files and are temporary. Every scan deletes the batch folder before it writes new batch files, and a session end hook deletes the folder when the session closes. Add `.knowledge/batches/` to `.gitignore` so a batch folder left by an interrupted session is never committed.
+
 #### The `project-intel-analyst` agent
 
 The plugin ships `agents/project-intel-analyst.md`, a purpose-built analysis subagent. A general-purpose subagent tends to re-read the source files that the batch already contains and to pad its reply with a recap, both of which cost tokens and dilute the summaries. The agent pins `model: haiku`, restricts `tools` to `Read`, `batch_read` and `submit_analysis`, and holds the analysis rules in one place instead of repeating them in every batch file. It opens only the batch file and the listed files without text content (images via `batch_read`, PDFs via `Read`); `maxTurns: 8` leaves room for that extra read.
@@ -295,7 +297,7 @@ On stock defaults a 75000-token batch is roughly 187500 characters against a 625
 
 ## Best Practices
 
-For first use, run scan on the full project once and commit `.knowledge/summaries.json` to share with teammates. After that, session start keeps structural data current automatically. Re-run scan after significant changes or when the session start report shows many changed files. Use `scanLocation` to re-analyze only the directory you are working in, which is faster than a full re-scan.
+For first use, run scan on the full project once and commit `.knowledge/summaries.json` to share with teammates. Keep `.knowledge/batches/` in `.gitignore`; it only holds temporary copies of source files for the analysis subagents. After that, session start keeps structural data current automatically. Re-run scan after significant changes or when the session start report shows many changed files. Use `scanLocation` to re-analyze only the directory you are working in, which is faster than a full re-scan.
 
 When querying, combine conceptual terms ("authentication session management") with technical identifiers ("jwt", "AuthService") for the best results. Narrow with `scope` when you already know the subsystem. Use `flat` format for cross-module comparisons and `grouped` for an architectural overview.
 

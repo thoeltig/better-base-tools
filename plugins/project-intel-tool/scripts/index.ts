@@ -11,6 +11,7 @@ import * as path from 'path';
 import { scanProject, findKnowledgeDir, discoverSubKnowledge } from './lib/project-scanner.js';
 import { mergeSamplingResults, toAbsReal } from './lib/summary-merger.js';
 import { runSampling, writeBatchFiles } from './lib/sampler.js';
+import { removeBatchDirectory } from './lib/batch-files.js';
 import {
   ENV_MAX_BATCH_TOKENS,
   ENV_CHARS_PER_TOKEN,
@@ -231,6 +232,11 @@ server.registerTool(
       const knowledgeDir = findKnowledgeDir(root) || path.join(root, KNOWLEDGE_DIRECTORY);
 
       if (!fs.existsSync(knowledgeDir)) fs.mkdirSync(knowledgeDir, { recursive: true });
+      try {
+        removeBatchDirectory(knowledgeDir);
+      } catch (err: unknown) {
+        writeMcpLogLine('warning', `scan — could not remove old batch files: ${err instanceof Error ? err.message : String(err)}`, 'scan');
+      }
 
       const projectRoot = path.dirname(path.resolve(knowledgeDir));
       const scanLocation = args.scanLocation ? path.resolve(root, args.scanLocation) : root;
