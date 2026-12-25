@@ -10,7 +10,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { findKnowledgeDir, discoverSubKnowledge } from './lib/project-scanner.js';
 import { toAbsReal } from './lib/summary-merger.js';
-import { scanKnowledgeTree, collectKnowledgeBases, combinedFilesToScan, mergeRoutedResults } from './lib/knowledge-tree.js';
+import { scanKnowledgeTree, collectKnowledgeBases, combinedFilesToScan, mergeRoutedResults, describeSkippedBase } from './lib/knowledge-tree.js';
+import type { ScannedBase } from './lib/knowledge-tree.js';
 import { runSampling, writeBatchFiles } from './lib/sampler.js';
 import { removeBatchDirectory } from './lib/batch-files.js';
 import {
@@ -37,7 +38,7 @@ import { generateQueryOutput, outputToFluentText, query } from './lib/query-engi
 import { parseKeywords } from './lib/query-keywords.js';
 import { prepareAnalysisBatches } from './lib/analysis-batch.js';
 import { acquireLock, releaseLock, releaseAllLocks } from './lib/lock.js';
-import { getExcludePaths, getIncludePaths, parseConfigArg, parseConfigArgRecord } from './lib/config.js';
+import { parseConfigArg, parseConfigArgRecord } from './lib/config.js';
 
 const server = new McpServer(
   { 
@@ -70,8 +71,6 @@ const SUBMIT_ANALYSIS_META = parseConfigArgRecord('submit-analysis-meta', 'PROJE
 const scanConfig: ScanConfig = {
   maxTokensPerBatch: parseInt(parseConfigArg('max-batch-tokens', ENV_MAX_BATCH_TOKENS, String(SAMPLING_TOKEN_BUDGET)), 10) || SAMPLING_TOKEN_BUDGET,
   charsPerToken: parseFloat(parseConfigArg('chars-per-token', ENV_CHARS_PER_TOKEN, String(DEFAULT_SCAN_CONFIG.charsPerToken))) || DEFAULT_SCAN_CONFIG.charsPerToken,
-  includePaths: getIncludePaths(),
-  excludePaths: getExcludePaths(),
 };
 
 const shutdownController = new AbortController();
@@ -121,6 +120,22 @@ function createOutputMessage(msg: string, isError?: boolean | undefined): {
       }
     }]
   };
+}
+
+/** Config warnings of every scanned base, each prefixed with the base folder relative to the project root. */
+function configWarningsOf(scanned: ScannedBase[], projectRoot: string): string[] {
+  return scanned.flatMap(({ base, result }) => {
+    const folder = path.relative(projectRoot, base.projectRoot).replace(/\\/g, '/') || '.';
+    return result.warnings.map(w => `${folder}: ${w}`);
+  });
+}
+
+/** Lines for the scan output about bases that were not scanned and config problems; empty when there are none. */
+function scanNotes(skippedBases: string[], configWarnings: string[]): string[] {
+  return [
+    ...(skippedBases.length > 0 ? [`Not scanned: ${skippedBases.join('; ')}`] : []),
+    ...(configWarnings.length > 0 ? [`Config warnings: ${configWarnings.join('; ')}`] : []),
+  ];
 }
 
 function writeMcpLogLine(level: LoggingLevel, data: string, logger?: string): void {
@@ -246,15 +261,21 @@ server.registerTool(
       if (!toAbsReal(scanLocation, '.').startsWith(toAbsReal(root, '.'))) {
         return createOutputMessage(`scanLocation must be within the project root: ${root}`, true);
       }
-      const scanned = await scanKnowledgeTree(scanLocation, knowledgeDir, scanConfig, (dir, err) => {
-        writeMcpLogLine('warning', `scan — skipped ${dir}: ${err instanceof Error ? err.message : String(err)}`, 'scan');
+      const skippedBases: string[] = [];
+      const scanned = await scanKnowledgeTree(scanLocation, knowledgeDir, (dir, err) => {
+        const skipped = describeSkippedBase(dir, err, projectRoot);
+        skippedBases.push(skipped);
+        writeMcpLogLine('warning', `scan — skipped ${skipped}`, 'scan');
       });
+      const configWarnings = configWarningsOf(scanned, projectRoot);
+      configWarnings.forEach(w => writeMcpLogLine('warning', `scan — config ${w}`, 'scan'));
+      const notes = scanNotes(skippedBases, configWarnings);
       const bases = scanned.map(s => s.base);
-      const filesToScan = combinedFilesToScan(scanned);
+      const filesToScan = combinedFilesToScan(scanned, projectRoot);
 
       if (filesToScan.length === 0) {
         writeMcpLogLine('info', `scan — up_to_date (${bases.length} knowledge base(s))`, 'scan');
-        return createOutputMessage('All files are up to date. Use query to search.');
+        return createOutputMessage(['All files are up to date. Use query to search.', ...notes].join('\n'));
       }
 
       if (USE_MCP_SAMPLING) {
@@ -276,7 +297,7 @@ server.registerTool(
             onProgress
           );
           writeMcpLogLine('info', `scan complete — ${filesToScan.length} file(s) in ${batches.length} batch(es) across ${bases.length} knowledge base(s)`, 'scan');
-          return createOutputMessage(`Scan complete. Analysed ${filesToScan.length} file(s) in ${batches.length} batch(es) across ${bases.length} knowledge base(s). Use query to search.`);
+          return createOutputMessage([`Scan complete. Analysed ${filesToScan.length} file(s) in ${batches.length} batch(es) across ${bases.length} knowledge base(s). Use query to search.`, ...notes].join('\n'));
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
           writeMcpLogLine('error', `scan error — ${message}`, 'scan');
@@ -294,6 +315,8 @@ server.registerTool(
         status: 'analysis_required',
         batchCount: batches.length,
         batchFiles,
+        ...(skippedBases.length > 0 ? { skippedBases } : {}),
+        ...(configWarnings.length > 0 ? { configWarnings } : {}),
         instruction:
           `You need to spawn ${batches.length} subagent(s) in total, to not exhaust the current environment only run 5-10 subagents in parallel at the same time. Ask the user first if this setup is good before proceeding. ` +
           'You should run them in parallel in the foreground, so the user can handle possible permission issues. For each path in "batchFiles", spawn one subagent with subagent_type "project-intel-analyst", which already carries the fast model, necessary tool access and analysis instructions. ' +

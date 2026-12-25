@@ -3,12 +3,14 @@ import { expect } from '../tests/helpers/expect.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { scanKnowledgeTree, collectKnowledgeBases, ownerOf, mergeRoutedResults, combinedFilesToScan } from './knowledge-tree.js';
+import { scanKnowledgeTree, collectKnowledgeBases, ownerOf, mergeRoutedResults, combinedFilesToScan, describeSkippedBase } from './knowledge-tree.js';
 import type { KnowledgeBase } from './knowledge-tree.js';
+import { ScanLockTimeoutError } from './project-scanner.js';
+import { KnowledgeConfigError } from './knowledge-config.js';
 import { getOrCreateSummaries, toAbsReal } from './summary-merger.js';
 import { acquireLock, releaseAllLocks, releaseLock } from './lock.js';
 import { execSync } from 'child_process';
-import { DEFAULT_SCAN_CONFIG, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
+import { KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
 import type { SubKnowledgeRef } from '../types.js';
 
 let root: string;
@@ -55,15 +57,15 @@ function makeTree(): void {
 describe('scanKnowledgeTree', () => {
   it('scans root, nested and grandchild bases, each with its own files', async () => {
     makeTree();
-    const scanned = await scanKnowledgeTree(root, kdirOf(root), DEFAULT_SCAN_CONFIG);
+    const scanned = await scanKnowledgeTree(root, kdirOf(root));
     expect(scanned.map(s => s.base.projectRoot)).toEqual([root, path.join(root, 'sub'), path.join(root, 'sub', 'deep')]);
     expect(scanned.map(s => s.result.filesToScan)).toEqual([['a.ts'], ['b.ts'], ['c.ts']]);
-    expect(combinedFilesToScan(scanned).sort()).toEqual(['a.ts', 'sub/b.ts', 'sub/deep/c.ts']);
+    expect(combinedFilesToScan(scanned, root).sort()).toEqual(['a.ts', 'sub/b.ts', 'sub/deep/c.ts']);
   });
 
   it('scans only the sub base when the scope is inside a sub-project', async () => {
     makeTree();
-    const scanned = await scanKnowledgeTree(path.join(root, 'sub'), kdirOf(root), DEFAULT_SCAN_CONFIG);
+    const scanned = await scanKnowledgeTree(path.join(root, 'sub'), kdirOf(root));
     expect(scanned[0]!.result.filesToScan).toEqual([]);
     expect(scanned[1]!.result.filesToScan).toEqual(['b.ts']);
     expect(scanned[2]!.result.filesToScan).toEqual(['c.ts']);
@@ -72,7 +74,7 @@ describe('scanKnowledgeTree', () => {
   it('scans nothing of the sub base when the scope is a plain folder beside it', async () => {
     makeTree();
     makeFile(path.join(root, 'plain', 'p.ts'));
-    const scanned = await scanKnowledgeTree(path.join(root, 'plain'), kdirOf(root), DEFAULT_SCAN_CONFIG);
+    const scanned = await scanKnowledgeTree(path.join(root, 'plain'), kdirOf(root));
     expect(scanned).toHaveLength(1);
     expect(scanned[0]!.result.filesToScan).toEqual(['plain/p.ts']);
   });
@@ -80,7 +82,7 @@ describe('scanKnowledgeTree', () => {
   it('skips a ref whose summaries file is missing', async () => {
     makeBase(root, [ref('gone')]);
     makeFile(path.join(root, 'gone', 'g.ts'));
-    const scanned = await scanKnowledgeTree(root, kdirOf(root), DEFAULT_SCAN_CONFIG);
+    const scanned = await scanKnowledgeTree(root, kdirOf(root));
     expect(scanned).toHaveLength(1);
     expect(scanned[0]!.result.filesToScan).toEqual(['gone/g.ts']);
   });
@@ -89,7 +91,7 @@ describe('scanKnowledgeTree', () => {
     makeBase(path.join(root, 'sub'));
     makeBase(root);
     makeFile(path.join(root, 'sub', 'b.ts'));
-    const scanned = await scanKnowledgeTree(path.join(root, 'sub'), kdirOf(root), DEFAULT_SCAN_CONFIG);
+    const scanned = await scanKnowledgeTree(path.join(root, 'sub'), kdirOf(root));
     expect(scanned.map(s => s.result.filesToScan)).toEqual([[], ['b.ts']]);
     expect(getOrCreateSummaries(kdirOf(root), root).subKnowledge).toEqual([ref('sub')]);
   });
@@ -104,7 +106,7 @@ describe('scanKnowledgeTree', () => {
     fs.writeFileSync(path.join(kdirOf(root), SUMMARIES_FILE), JSON.stringify({ generated: '', files: { 'sub/b.ts': { sizeChars: 1, lineCount: 1 } } }));
     makeBase(path.join(root, 'sub'));
 
-    const scanned = await scanKnowledgeTree(root, kdirOf(root), DEFAULT_SCAN_CONFIG);
+    const scanned = await scanKnowledgeTree(root, kdirOf(root));
     expect(scanned.map(s => s.result.filesToScan)).toEqual([[], ['b.ts']]);
     expect(getOrCreateSummaries(kdirOf(root), root).files.get(toAbsReal(root, 'sub/b.ts'))?.deleted).toBe(true);
   });
@@ -112,7 +114,7 @@ describe('scanKnowledgeTree', () => {
   it('terminates on a ref cycle', async () => {
     makeBase(path.join(root, 'sub'), [{ location: '..', knowledgeDir: `../${KNOWLEDGE_DIRECTORY}` }]);
     makeBase(root, [ref('sub')]);
-    const scanned = await scanKnowledgeTree(root, kdirOf(root), DEFAULT_SCAN_CONFIG);
+    const scanned = await scanKnowledgeTree(root, kdirOf(root));
     expect(scanned).toHaveLength(2);
   });
 });
@@ -177,5 +179,22 @@ describe('mergeRoutedResults', () => {
     expect(fs.existsSync(lockFile)).toBe(true);
     releaseLock(kdirOf(root));
     expect(fs.existsSync(lockFile)).toBe(false);
+  });
+});
+
+describe('describeSkippedBase', () => {
+  it('names a lock timeout as in use by another session', () => {
+    const sub = path.join(root, 'sub');
+    expect(describeSkippedBase(kdirOf(sub), new ScanLockTimeoutError(kdirOf(sub), 10), root)).toBe('sub (in use by another session)');
+  });
+
+  it('names the config file relative to the folder and the reason', () => {
+    const configFile = path.join(kdirOf(root), 'config.json');
+    expect(describeSkippedBase(kdirOf(root), new KnowledgeConfigError(configFile, 'invalid JSON'), root))
+      .toBe('. (.knowledge/config.json: invalid JSON)');
+  });
+
+  it('falls back to the error message for any other error', () => {
+    expect(describeSkippedBase(kdirOf(path.join(root, 'a', 'b')), new Error('boom'), root)).toBe('a/b (boom)');
   });
 });

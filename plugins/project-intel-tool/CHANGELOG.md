@@ -9,15 +9,22 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Added
 
+- **Per-base config file** — `.knowledge/config.json` with `include`, `exclude` and `ignoredDirs` is read by every scan of that base (scan tool, both hooks, nested bases), with paths relative to the base's folder. Include wins and the deepest rule wins; `ignoredDirs` replaces the built-in list, only applies below an include and matches folder names case-insensitively on Windows. Files reached through a junction are checked by their real path too, so they stay out when the target is excluded. An invalid file skips that base and is reported with its reason at session start and in the `scan` output, while nested bases are still scanned; unknown keys and paths outside the base are warnings in the `scan` output. A folder excluded by a parent hides the nested bases inside it. Entries that a changed config excludes are marked deleted (`scripts/lib/knowledge-config.ts`, `scripts/lib/path-rules.ts`, `scripts/lib/project-scanner.ts`, `scripts/lib/knowledge-tree.ts`, `scripts/sessionstart-knowledge-check.ts`, `scripts/index.ts`, `scripts/types.ts`, `README.md`).
 - **Session end hook removes batch files** — when a session closes, the hook deletes `.knowledge/batches/`, whose files hold full copies of source files (`scripts/session-end-cleanup.ts`, `scripts/lib/batch-files.ts`, `hooks/hooks.json`, `scripts/tsconfig.json`).
 
 ### Changed
 
 - **Top-level scan and hooks cover nested knowledge bases** — `scan` analyses the files of all nested bases in one run and writes each result to the base owning the file; session start counts changed and unanalysed files of nested bases, and the Stop hook refreshes their structure. A nested base locked by another session is skipped and reported instead of failing the whole run (`scripts/lib/knowledge-tree.ts`, `scripts/lib/knowledge-tree.test.ts`, `scripts/lib/analysis-batch.ts`, `scripts/lib/sampler.ts`, `scripts/index.ts`, `scripts/sessionstart-knowledge-check.ts`, `scripts/stop-structure-refresh.ts`, `README.md`).
 - **Locks are keyed per knowledge directory and reentrant** — a process can hold the locks of several knowledge bases and re-acquire one it already holds; shutdown releases all of them. `scan` marks itself running before its first await, since the reentrant lock no longer blocks a second scan of the same process (`scripts/lib/lock.ts`, `scripts/lib/lock.test.ts`, `scripts/lib/project-scanner.ts`, `scripts/index.ts`).
+- **Skipped bases are reported with their reason** — session start lists each knowledge base it did not check (`in use by another session`, or the config file and why it is invalid) instead of only a count, and `scan` includes them in its output in every result (`scripts/lib/knowledge-tree.ts`, `scripts/sessionstart-knowledge-check.ts`, `scripts/index.ts`, `scripts/lib/project-scanner.ts`).
+
+### Removed
+
+- **Include/exclude env vars and arguments** — `PROJECT_INTEL_TOOL_INCLUDE_PATHS`, `PROJECT_INTEL_TOOL_EXCLUDE_PATHS`, `--include` and `--exclude` are no longer read, and `ScanConfig` lost `includePaths`/`excludePaths`. Move the paths to `include` / `exclude` in `.knowledge/config.json`, relative to the knowledge base folder; session start warns while one of the variables is set (`scripts/lib/config.ts`, `scripts/lib/config-check.ts`, `scripts/types.ts`, `scripts/index.ts`, `README.md`).
 
 ### Fixed
 
+- **Include/exclude paths were resolved against the scan location** — `exclude=src/generated` with `scanLocation: "src"` became `src/src/generated`, and nested bases read the global setting differently; paths now resolve against the root of the base that owns the config (`scripts/lib/project-scanner.ts`, `scripts/lib/knowledge-config.ts`).
 - **Git detection used the session cwd** — nested repositories and non-repo sub folders showed no changes when scanned from a parent; git now runs in the scanned folder (`scripts/lib/project-scanner.ts`).
 - **Scan location inside a sub-project merged its files into the parent base** — only sub-projects found below the location were excluded; every sub-project with a knowledge base is now excluded, including one enclosing the location that the parent did not reference yet (`scripts/lib/project-scanner.ts`, `scripts/lib/project-scanner.test.ts`).
 - **Parent base kept entries of a sub-project in git repositories** — entries written before a sub-project got its own knowledge base stayed in the parent and were proposed for analysis on every scan; they are now marked deleted in the parent (`scripts/lib/project-scanner.ts`).

@@ -3,6 +3,7 @@ import { expect } from '../tests/helpers/expect.js';
 import { ENV_CHARS_PER_TOKEN, ENV_MAX_BATCH_TOKENS } from '../types.js';
 import {
   checkReadCapacity,
+  checkRemovedPathEnv,
   ENV_NATIVE_READ_TOKENS,
   ENV_MCP_OUTPUT_TOKENS,
   ENV_BATCH_READ_TOKENS,
@@ -133,5 +134,25 @@ describe('checkReadCapacity', () => {
     const warning = checkReadCapacity(env); // batch 75000 default, native 25000 default
     expect(warning).toContain('~187500 chars');
     expect(warning).toContain('Read caps at 62500 chars');
+  });
+});
+
+describe('checkRemovedPathEnv', () => {
+  it('returns null when neither variable is set or both are empty', () => {
+    expect(checkRemovedPathEnv({})).toBe(null);
+    expect(checkRemovedPathEnv({ PROJECT_INTEL_TOOL_INCLUDE_PATHS: '', PROJECT_INTEL_TOOL_EXCLUDE_PATHS: '' })).toBe(null);
+  });
+
+  it('names only the variable that is set and points to .knowledge/config.json', () => {
+    const warning = checkRemovedPathEnv({ PROJECT_INTEL_TOOL_EXCLUDE_PATHS: 'a,b' });
+    expect(warning).toContain('PROJECT_INTEL_TOOL_EXCLUDE_PATHS');
+    expect(warning).not.toContain('PROJECT_INTEL_TOOL_INCLUDE_PATHS');
+    expect(warning).toContain('.knowledge/config.json');
+  });
+
+  it('names both variables when both are set', () => {
+    const warning = checkRemovedPathEnv({ PROJECT_INTEL_TOOL_INCLUDE_PATHS: 'a', PROJECT_INTEL_TOOL_EXCLUDE_PATHS: 'b' });
+    expect(warning).toContain('PROJECT_INTEL_TOOL_INCLUDE_PATHS');
+    expect(warning).toContain('PROJECT_INTEL_TOOL_EXCLUDE_PATHS');
   });
 });

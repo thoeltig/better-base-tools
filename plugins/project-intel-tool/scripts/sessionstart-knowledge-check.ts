@@ -2,22 +2,23 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { scanProject, findKnowledgeDir, aggregateSubKnowledgeStats } from './lib/project-scanner.js';
-import { scanKnowledgeTree } from './lib/knowledge-tree.js';
+import { scanKnowledgeTree, describeSkippedBase } from './lib/knowledge-tree.js';
 import type { ScanResult } from './lib/project-scanner.js';
 import { HookResponse, KNOWLEDGE_DIRECTORY } from './types.js';
-import { getHookScanConfig } from './lib/config.js';
-import { checkReadCapacity } from './lib/config-check.js';
+import { checkReadCapacity, checkRemovedPathEnv } from './lib/config-check.js';
+import { KnowledgeConfigError } from './lib/knowledge-config.js';
 
-const CONFIG_WARNING = checkReadCapacity(process.env);
+const CAPACITY_WARNING = checkReadCapacity(process.env);
+const REMOVED_ENV_WARNING = checkRemovedPathEnv(process.env);
 
 function outputHookResponse(systemMessage: string, additionalContext: string): void {
   const response: HookResponse = {
     continue: true,
     suppressOutput: false,
-    systemMessage: systemMessage,
+    systemMessage: REMOVED_ENV_WARNING ? `${systemMessage}\n${REMOVED_ENV_WARNING}` : systemMessage,
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: CONFIG_WARNING ? `${additionalContext}\n${CONFIG_WARNING}` : additionalContext,
+      additionalContext: [additionalContext, CAPACITY_WARNING, REMOVED_ENV_WARNING].filter(Boolean).join('\n'),
     },
   };
   process.stdout.write(JSON.stringify(response) + '\n');
@@ -26,15 +27,13 @@ function outputHookResponse(systemMessage: string, additionalContext: string): v
 async function main(): Promise<void> {
   const cwd = process.cwd();
 
-  const config = getHookScanConfig();
-
   const knowledgeDir = findKnowledgeDir(cwd);
 
   if (!knowledgeDir || !fs.existsSync(knowledgeDir)) {
     const potentialKnowledgeDir = knowledgeDir ?? path.join(cwd, KNOWLEDGE_DIRECTORY);
     const suggestionMessage = 'Suggest scanning the project to generate a file map which will help you find files and connections between files faster.';
     try {
-      const scanResult = await scanProject(cwd, potentialKnowledgeDir, config);
+      const scanResult = await scanProject(cwd, potentialKnowledgeDir);
       const totalFiles = scanResult.filesToScan.length;
       const { knowledgeBaseCount, totalEntries } = aggregateSubKnowledgeStats(scanResult.subKnowledge, cwd);
 
@@ -55,14 +54,17 @@ async function main(): Promise<void> {
       }
       additionalContext += '. ' + suggestionMessage;
       outputHookResponse(systemMessage, additionalContext);
-    } catch {
-      outputHookResponse('Project knowledge not yet generated', suggestionMessage);
+    } catch (err: unknown) {
+      const configProblem = err instanceof KnowledgeConfigError ? ` Knowledge config not applied, folder not checked: ${describeSkippedBase(potentialKnowledgeDir, err, cwd)}.` : '';
+      outputHookResponse(`Project knowledge not yet generated${configProblem}`, suggestionMessage + configProblem);
     }
     return;
   }
 
-  let skippedCount = 0;
-  const scanned = await scanKnowledgeTree(cwd, knowledgeDir, config, () => { skippedCount++; });
+  const skipped: string[] = [];
+  const scanned = await scanKnowledgeTree(cwd, knowledgeDir, (dir, err) => {
+    skipped.push(describeSkippedBase(dir, err, path.dirname(knowledgeDir)));
+  });
   const sum = (pick: (s: ScanResult['projectStats']) => number): number =>
     scanned.reduce((total, { result }) => total + pick(result.projectStats), 0);
   const totalFilesInKnowledge = sum(s => s.totalFilesInKnowledge);
@@ -75,7 +77,7 @@ async function main(): Promise<void> {
     : `${totalFilesInKnowledge} file summaries available`;
   if (changedFilesCount > 0) statusMessage += `, ${changedFilesCount} file(s) changed`;
   if (unanalyzedFilesCount > 0) statusMessage += `, ${unanalyzedFilesCount} file(s) without AI analysis`;
-  if (skippedCount > 0) statusMessage += `, ${skippedCount} nested knowledge director${skippedCount === 1 ? 'y' : 'ies'} not checked (in use by another session)`;
+  if (skipped.length > 0) statusMessage += `, ${skipped.length} knowledge director${skipped.length === 1 ? 'y' : 'ies'} not checked: ${skipped.join('; ')}`;
 
   const additionalContext = `You should always use the 'query' MCP tool to explore the project because it will provide you a token efficient overview of the project structure, file sizes and interconnection between the files. ` +
   `The result will also provide you a quick overview of the used technologies, imports and exports, role and description of each file. ` +

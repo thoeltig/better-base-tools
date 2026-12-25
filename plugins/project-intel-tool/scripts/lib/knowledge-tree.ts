@@ -1,11 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { scanProject, isWithinDir } from './project-scanner.js';
+import { scanProject, isWithinDir, ScanLockTimeoutError } from './project-scanner.js';
+import { KnowledgeConfigError } from './knowledge-config.js';
 import type { ScanResult } from './project-scanner.js';
 import { acquireLockWithWait, releaseLock } from './lock.js';
 import { getOrCreateSummaries, mergeSamplingResults, toAbsReal } from './summary-merger.js';
 import { SUMMARIES_FILE } from '../types.js';
-import type { SamplingFileSummary, ScanConfig, SubKnowledgeRef } from '../types.js';
+import type { SamplingFileSummary, SubKnowledgeRef } from '../types.js';
 import type { SamplerLog } from './sampler.js';
 
 const MERGE_LOCK_TIMEOUT_MS = 10_000;
@@ -39,21 +40,37 @@ function childLocationFor(scope: string, child: KnowledgeBase): string | undefin
   return undefined;
 }
 
+/** Short reason a base was skipped, for reports to the user: config file relative to `relativeTo`, or lock state. */
+function skipReasonOf(err: unknown, relativeTo: string): string {
+  if (err instanceof KnowledgeConfigError) {
+    return `${path.relative(relativeTo, err.configFile).replace(/\\/g, '/')}: ${err.reason}`;
+  }
+  if (err instanceof ScanLockTimeoutError) return 'in use by another session';
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** One line naming a skipped base (folder relative to `relativeTo`) and why, e.g. `sub (in use by another session)`. */
+export function describeSkippedBase(knowledgeDir: string, err: unknown, relativeTo: string): string {
+  const folder = path.relative(relativeTo, path.dirname(knowledgeDir)).replace(/\\/g, '/') || '.';
+  return `${folder} (${skipReasonOf(err, relativeTo)})`;
+}
+
 /**
- * Scans the root base and every nested base reachable through stored refs, root first. A nested base that
- * fails (e.g. its lock is held by another session) is skipped with its subtree and reported via onSkip.
+ * Scans the root base and every nested base reachable through stored refs, root first. A base that fails
+ * (its lock is held by another session, its config.json is invalid) is skipped with its own files and reported via
+ * onSkip; the children of a skipped root are still scanned. Any other error on the root is thrown.
  */
 export async function scanKnowledgeTree(
   scope: string,
   knowledgeDir: string,
-  config: ScanConfig,
   onSkip: (knowledgeDir: string, err: unknown) => void = () => {}
 ): Promise<ScannedBase[]> {
   const resolvedScope = toAbsReal(scope, '.');
   const scanned: ScannedBase[] = [];
   const visited = new Set<string>();
+  const rootBase = baseOfKnowledgeDir(knowledgeDir);
   const queue: { base: KnowledgeBase; location: string; knowledgeDirArg: string }[] = [
-    { base: baseOfKnowledgeDir(knowledgeDir), location: scope, knowledgeDirArg: knowledgeDir },
+    { base: rootBase, location: scope, knowledgeDirArg: knowledgeDir },
   ];
 
   for (let next = queue.shift(); next; next = queue.shift()) {
@@ -61,17 +78,20 @@ export async function scanKnowledgeTree(
     if (visited.has(base.knowledgeDir)) continue;
     visited.add(base.knowledgeDir);
 
-    let result: ScanResult;
+    let refs: SubKnowledgeRef[];
     try {
-      result = await scanProject(location, knowledgeDirArg, config);
+      const result = await scanProject(location, knowledgeDirArg);
+      scanned.push({ base, result });
+      refs = result.activeSubKnowledge;
     } catch (err: unknown) {
-      if (scanned.length === 0) throw err;
+      if (base === rootBase && !(err instanceof KnowledgeConfigError)) throw err;
       onSkip(base.knowledgeDir, err);
-      continue;
+      if (!(err instanceof KnowledgeConfigError)) continue;
+      // Without a usable config the base cannot say which refs it hides, so all stored refs are followed
+      refs = getOrCreateSummaries(base.knowledgeDir, base.projectRoot).subKnowledge;
     }
-    scanned.push({ base, result });
 
-    for (const ref of result.subKnowledge) {
+    for (const ref of refs) {
       const child = childBaseOf(base, ref);
       if (!child || visited.has(child.knowledgeDir)) continue;
       const childLocation = childLocationFor(resolvedScope, child);
@@ -110,9 +130,8 @@ export function ownerOf(absPath: string, bases: KnowledgeBase[]): KnowledgeBase 
   return owner;
 }
 
-/** Combined files to analyse of all bases, relative to the root base's project root. */
-export function combinedFilesToScan(scanned: ScannedBase[]): string[] {
-  const rootDir = scanned[0]!.base.projectRoot;
+/** Combined files to analyse of all bases, relative to `rootDir` (the root base's project root, which may itself be skipped). */
+export function combinedFilesToScan(scanned: ScannedBase[], rootDir: string): string[] {
   const combined = new Set<string>();
   for (const { base, result } of scanned) {
     for (const rel of result.filesToScan) {
