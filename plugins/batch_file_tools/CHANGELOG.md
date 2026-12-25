@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-25
+
 ### Fixed
 
 - **MCP server reported an outdated version** — the server version was hardcoded (`1.5.1`); it is now read from `scripts/package.json`, which every release bumps, so the MCP overview matches the plugin version (`scripts/src/index.ts`).
@@ -448,6 +450,7 @@ _First release._
 - Register via project-scope `.mcp.json`
 
 [unreleased]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.6.0...HEAD
+[1.6.1]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.6.0...BatchFileTools_v1.6.1
 [1.6.0]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.2...BatchFileTools_v1.6.0
 [1.5.2]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.1...BatchFileTools_v1.5.2
 [1.5.1]: https://github.com/thoeltig/better-base-tools/compare/BatchFileTools_v1.5.0...BatchFileTools_v1.5.1
