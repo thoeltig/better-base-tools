@@ -7,6 +7,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-26
+
+### Fixed
+
+- **Summaries stored with backslash paths were lost on Linux and macOS** — a key like `src\sub\file.ts` was read as a single file name there, so its entry never matched the file; backslashes are now converted to `/` on load, as writing already does (`scripts/lib/summary-merger.ts`).
+
 ## [1.9.1] - 2026-12-25
 
 ### Fixed
@@ -443,7 +449,8 @@ This version ports the project-intel tool from a slash-command CLI tool (origina
 
 - Removed hardcoded model name and summaries path from ignore patterns
 
-[unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.8.0...HEAD
+[unreleased]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.9.2...HEAD
+[1.9.2]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.9.1...ProjectIntelTools_v1.9.2
 [1.9.1]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.9.0...ProjectIntelTools_v1.9.1
 [1.9.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.8.0...ProjectIntelTools_v1.9.0
 [1.8.0]: https://github.com/thoeltig/better-base-tools/compare/ProjectIntelTools_v1.7.2...ProjectIntelTools_v1.8.0

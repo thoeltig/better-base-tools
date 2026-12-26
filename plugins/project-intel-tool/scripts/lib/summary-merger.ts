@@ -35,7 +35,8 @@ export function getOrCreateSummaries(knowledgeDir: string, projectRoot: string):
       const storage = JSON.parse(fs.readFileSync(summariesPath, 'utf8')) as SummariesDataStorage;
       const files = new Map<string, FileSummary>();
       for (const [key, value] of Object.entries(storage.files)) {
-        const absKey = toAbsReal(projectRoot, key);
+        // Only Windows treats `\` as a separator, so a base written there would lose these entries elsewhere
+        const absKey = toAbsReal(projectRoot, key.replace(/\\/g, '/'));
         const existing = files.get(absKey);
         if (
           !existing ||
