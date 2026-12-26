@@ -8,9 +8,10 @@ RUN apt-get update \
 # The build has network but runs no package code (ignore-scripts); the container runs package code but has no network.
 # Installed as root so package code cannot modify the dependencies.
 WORKDIR /workspace
+COPY package.json package-lock.json .npmrc ./
 COPY plugins/batch_file_tools/scripts/package.json plugins/batch_file_tools/scripts/package-lock.json plugins/batch_file_tools/scripts/.npmrc plugins/batch_file_tools/scripts/
 COPY plugins/project-intel-tool/scripts/package.json plugins/project-intel-tool/scripts/package-lock.json plugins/project-intel-tool/scripts/.npmrc plugins/project-intel-tool/scripts/
-RUN for dir in plugins/batch_file_tools/scripts plugins/project-intel-tool/scripts; do \
+RUN for dir in . plugins/batch_file_tools/scripts plugins/project-intel-tool/scripts; do \
     (cd "$dir" && npm ci --no-audit --no-fund) || exit 1; \
   done \
   && npm cache clean --force

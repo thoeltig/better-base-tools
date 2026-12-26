@@ -29,5 +29,6 @@ services:
       - type: tmpfs
         target: /workspace/.claude
       # Anonymous volumes: filled from the image, so host and container keep separate dependencies
+      - /workspace/node_modules
       - /workspace/plugins/batch_file_tools/scripts/node_modules
       - /workspace/plugins/project-intel-tool/scripts/node_modules

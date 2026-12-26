@@ -1,0 +1,19 @@
+{
+  "name": "better-base-tools-dev",
+  "private": true,
+  "license": "MIT",
+  "description": "Lint tooling for the repository; not part of any plugin.",
+  "scripts": {
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
+  },
+  "engines": {
+    "node": ">=22.24.0"
+  }
+}

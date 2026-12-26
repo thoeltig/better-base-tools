@@ -26,6 +26,7 @@ Claude Code plugin marketplace with two plugins, each an MCP server plus hooks i
 | `plugins/batch_file_tools/scripts/src/` | server source: `tools/` per tool, `lib/` shared logic | changing batch_read/batch_edit |
 | `plugins/batch_file_tools/scripts/tests/` | tests and `helpers/expect.ts` | testing batch_file_tools |
 | `plugins/project-intel-tool/scripts/` | `index.ts` server, hook entry scripts, `lib/` logic with colocated `*.test.ts` | changing project-intel |
+| `eslint.config.mjs`, root `package.json` | lint rules, lint dependencies | changing lint rules |
 | `.devcontainer/` | dev container: image, isolation settings, VS Code settings | changing the development environment |
 | `plugins/project-intel-tool/agents/` | `explorer` and `project-intel-analyst` agent definitions | changing agent behaviour |
 
@@ -36,6 +37,7 @@ Run from the repo root; replace `<plugin>` with `batch_file_tools` or `project-i
 
 | Task | Command | Where |
 |---|---|---|
+| lint | `npm run lint` | container only |
 | build | `npm --prefix plugins/<plugin>/scripts run build` | container |
 | test | `npm --prefix plugins/<plugin>/scripts test` | container; also on Windows before a release or after changing path code |
 | typecheck | `npm --prefix plugins/<plugin>/scripts run typecheck` | container |
@@ -56,5 +58,6 @@ Run from the repo root; replace `<plugin>` with `batch_file_tools` or `project-i
 - Commits: `type(batch-tools|project-intel): Capitalized summary`, one plugin per commit. Release: a final `docs(<scope>): Update changeLog and version to X.Y.Z` bumps `.claude-plugin/plugin.json`, `scripts/package.json`, both version fields at the top of `scripts/package-lock.json`, and the CHANGELOG heading plus compare links. Tags: `BatchFileTools_vX.Y.Z`, `ProjectIntelTools_vX.Y.Z`. The marketplace version is not bumped for plugin releases.
 - CHANGELOG: Keep a Changelog; sections in order Added, Changed, Deprecated, Removed, Fixed, Security; entries `- **Lead** — detail` ending with the touched files in parentheses; new entries go under `[Unreleased]`.
 - Primary platform is Windows. Path code must handle 8.3 short names, junctions, drive letters, backslashes and CRLF. Platform-only tests skip via `process.platform` (`plugins/batch_file_tools/scripts/tests/auth.test.ts:347`).
+- Lint: `npm run lint` must pass. Keep `typescript` at the same 6.x version in the root and both plugin `package.json` files until typescript-eslint supports 7. The root `package.json` must not set `"type": "module"`: `plugins/*/hooks/*.js` are CommonJS.
 - Tests use `node:test` with the local `tests/helpers/expect.ts`; no vitest or jest.
 - `scripts/.npmrc` disables install scripts and git deps, holds back releases younger than 7 days and enforces `engines` (Node >= 22.24.0). Install with `npm ci`; never relax these settings to make an install pass.

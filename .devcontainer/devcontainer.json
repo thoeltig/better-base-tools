@@ -14,6 +14,7 @@
   "otherPortsAttributes": { "onAutoForward": "ignore" },
   "customizations": {
     "vscode": {
+      "extensions": ["dbaeumer.vscode-eslint"],
       "settings": {
         "dev.containers.copyGitConfig": false,
         "dev.containers.gitCredentialHelperConfigLocation": "none",
