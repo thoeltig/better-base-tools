@@ -16,7 +16,6 @@
   "otherPortsAttributes": { "onAutoForward": "ignore" },
   "customizations": {
     "vscode": {
-      "extensions": ["dbaeumer.vscode-eslint"],
       "settings": {
         // Both names are needed: the extension ignores `false` when only one is set
         "dev.containers.copyGitConfig": false,
