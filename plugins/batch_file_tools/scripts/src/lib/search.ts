@@ -1,10 +1,11 @@
+import { itemAt } from "./arrays.js";
 import { splitLines } from "./lines.js";
 import type { SplitResult } from "./lines.js";
 import { formatSplitRange } from "./transforms.js";
 import type { ReadRequest, ReadResult, SearchCount } from "../types.js";
 
 /** 0-based inclusive line range. */
-type LineRange = { start: number; end: number };
+interface LineRange { start: number; end: number }
 
 /**
  * Dedup key of a search request, or undefined for a plain read. Distinguishes literal
@@ -38,20 +39,20 @@ export function searchFile(target: ReadRequest, searches: readonly ReadRequest[]
     truncated: false,
     content: outputLines.join("\n"),
     match_count: uniqueSortedRanges(perSearch.flat()).length,
-    searches: searches.map((search, i) => ({ ...searchFields(search), match_count: perSearch[i]!.length })),
+    searches: searches.map((search, i) => ({ ...searchFields(search), match_count: itemAt(perSearch, i).length })),
   };
 }
 
 type LabelLine = (line: number, text: string) => string;
 
 /** shown: matched lines widened by each search's own count, ascending; matched: 1 per matched line. */
-type LineMarks = { shown: number[]; matched: Uint8Array };
+interface LineMarks { shown: number[]; matched: Uint8Array }
 
 function markLines(searches: readonly ReadRequest[], perSearch: readonly LineRange[][], lineCount: number): LineMarks {
   const shownFlags = new Uint8Array(lineCount);
   const matched = new Uint8Array(lineCount);
   perSearch.forEach((ranges, i) => {
-    const ctx = searches[i]!.count ?? 0;
+    const ctx = itemAt(searches, i).count ?? 0;
     for (const { start, end } of ranges) {
       matched.fill(1, start, end + 1);
       shownFlags.fill(1, Math.max(0, start - ctx), Math.min(lineCount, end + ctx + 1));
@@ -89,7 +90,10 @@ function formatCompactRun(split: SplitResult, path: string, run: LineRange, labe
 // A line or range matched by several searches counts once.
 function uniqueSortedRanges(ranges: readonly LineRange[]): LineRange[] {
   const sorted = [...ranges].sort((a, b) => a.start - b.start || a.end - b.end);
-  return sorted.filter((range, i) => i === 0 || range.start !== sorted[i - 1]!.start || range.end !== sorted[i - 1]!.end);
+  return sorted.filter((range, i) => {
+    const previous = sorted[i - 1];
+    return previous?.start !== range.start || previous.end !== range.end;
+  });
 }
 
 /** Search result without matches for a file that has no text to search; hidden like any file without matches. */
@@ -169,7 +173,7 @@ function findWholeTextRanges(pattern: RegExp, content: string, lineCount: number
   for (const match of text.matchAll(pattern)) {
     const range = { start: lineOf(match.index), end: lineOf(match.index + Math.max(match[0].length, 1) - 1) };
     const last = ranges.at(-1);
-    if (!last || last.start !== range.start || last.end !== range.end) ranges.push(range);
+    if (last?.start !== range.start || last.end !== range.end) ranges.push(range);
   }
   return ranges;
 }
@@ -180,7 +184,7 @@ function lastIndexAtOrBelow(sorted: readonly number[], target: number): number {
   let high = sorted.length - 1;
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
-    if (sorted[mid]! <= target) low = mid;
+    if (itemAt(sorted, mid) <= target) low = mid;
     else high = mid - 1;
   }
   return low;

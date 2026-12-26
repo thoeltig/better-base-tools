@@ -2,8 +2,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { resolveForWrite } from "./fs.js";
 import { classifyFile, nonTextFileMessage } from "./filetype.js";
-import { joinLines, LineEnding, splitLines } from "./lines.js";
-import { Reason } from "../types.js";
+import type { LineEnding} from "./lines.js";
+import { joinLines, splitLines } from "./lines.js";
+import type { Reason } from "../types.js";
 
 export interface EditBuffer {
   existed: boolean;
@@ -54,7 +55,7 @@ export async function loadBuffer(
     if (e.code === "EISDIR") {
       throw new BufferLoadError("is_directory", "");
     }
-    throw new BufferLoadError("io_error", e.message ?? String(err));
+    throw new BufferLoadError("io_error", err instanceof Error ? err.message : String(err));
   }
 }
 

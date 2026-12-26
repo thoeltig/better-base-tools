@@ -29,9 +29,9 @@
     "@modelcontextprotocol/sdk": "1.30.0",
     "zod": "4.5.4"
   },
-  "devDependencies": {    
+  "devDependencies": {
     "@types/node": "24.13.3",
-    "typescript": "7.0.2"
+    "typescript": "6.0.3"
   },
   "engines": {
     "node": ">=22.24.0"

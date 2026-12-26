@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { RootsListChangedNotificationSchema, CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import type { LoggingLevel, ServerRequest, ServerNotification } from '@modelcontextprotocol/sdk/types.js';
+import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
+import type { LoggingLevel, ServerRequest, ServerNotification , CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
@@ -14,6 +14,14 @@ import { scanKnowledgeTree, collectKnowledgeBases, combinedFilesToScan, mergeRou
 import type { ScannedBase } from './lib/knowledge-tree.js';
 import { runSampling, writeBatchFiles } from './lib/sampler.js';
 import { removeBatchDirectory } from './lib/batch-files.js';
+import type {
+  SamplingFileSummary,
+  ScanConfig,
+  ScoredFileSummary,
+  SubKnowledgeRef,
+  ToolContentResult,
+  VerbosityType,
+  FluentOutput} from './types.js';
 import {
   ENV_MAX_BATCH_TOKENS,
   ENV_CHARS_PER_TOKEN,
@@ -21,17 +29,10 @@ import {
   KNOWLEDGE_DIRECTORY,
   QUERY_RESULT_MAX,
   SAMPLING_TOKEN_BUDGET,
-  SamplingFileSummary,
-  ScanConfig,
   DEFAULT_SCAN_CONFIG,
   ROLE_VALUES,
-  ScoredFileSummary,
-  SubKnowledgeRef,
-  ToolContentResult,
   VERBOSITY_VALUES,
-  VerbosityType,
   FORMAT_VALUES,
-  FluentOutput,
   AnalysisSubmission,
 } from './types.js';
 import { generateQueryOutput, outputToFluentText, query } from './lib/query-engine.js';
@@ -43,7 +44,8 @@ import { parseConfigArg, parseConfigArgRecord } from './lib/config.js';
 /** Plugin version from scripts/package.json, which every release bumps, so the MCP overview matches plugin.json. */
 function readServerVersion(): string {
   try {
-    return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+    const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+    return version;
   } catch (err: unknown) {
     console.error(`project-intel-mcp-server: cannot read version from package.json: ${err instanceof Error ? err.message : String(err)}`);
     return 'unknown';
@@ -115,7 +117,7 @@ process.stdin.on('close', () => void shutdown('stdin:close'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 
-function createOutputMessage(msg: string, isError?: boolean | undefined): {
+function createOutputMessage(msg: string, isError?: boolean  ): {
   isError: boolean | undefined;
   content: ToolContentResult[];
 }{
@@ -182,22 +184,22 @@ async function reportProgress(
 async function updateValidRootDirectories(): Promise<void> {
   try {
     const response = await server.server.listRoots();
-    if (response?.roots) {
-      validRootDirectories = response.roots
-        .map(r => {
-          try {
-            const p = r.uri.startsWith('file://') ? fileURLToPath(r.uri) : r.uri;
-            return path.resolve(p);
-          } catch { return null; }
-        })
-        .filter((p): p is string => p !== null && p.length > 0);
-    }
+    validRootDirectories = response.roots
+      .map(r => {
+        try {
+          const p = r.uri.startsWith('file://') ? fileURLToPath(r.uri) : r.uri;
+          return path.resolve(p);
+        } catch { return null; }
+      })
+      .filter((p): p is string => p !== null && p.length > 0);
   } catch (err) {
     writeMcpLogLine('warning', `Failed to fetch roots: ${err instanceof Error ? err.message : String(err)}`, 'permissions');
   }
 }
 
-server.server.oninitialized = async () => {
+server.server.oninitialized = () => { void handleInitialized(); };
+
+async function handleInitialized(): Promise<void> {
   const caps = server.server.getClientCapabilities();
   if (!caps?.roots) {
     writeMcpLogLine('error', 'Client does not support roots capability. Cannot determine project location.', 'server');
@@ -209,7 +211,7 @@ server.server.oninitialized = async () => {
     process.exit(1);
   }
   writeMcpLogLine('info', `Project root: ${validRootDirectories[0]}`, 'server');
-};
+}
 
 server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => {
   await updateValidRootDirectories();
@@ -221,8 +223,7 @@ server.server.setNotificationHandler(RootsListChangedNotificationSchema, async (
 });
 
 function assertRoots(): string | null {
-  if (validRootDirectories.length === 0) return null;
-  return validRootDirectories[0]!;
+  return validRootDirectories[0] ?? null;
 }
 
 // --- Tools ---
@@ -257,7 +258,7 @@ server.registerTool(
     // Set before the first await: the reentrant root lock no longer stops a second scan of this process
     isScanning = true;
     try {
-      const knowledgeDir = findKnowledgeDir(root) || path.join(root, KNOWLEDGE_DIRECTORY);
+      const knowledgeDir = findKnowledgeDir(root) ?? path.join(root, KNOWLEDGE_DIRECTORY);
 
       if (!fs.existsSync(knowledgeDir)) fs.mkdirSync(knowledgeDir, { recursive: true });
       try {
@@ -278,7 +279,7 @@ server.registerTool(
         writeMcpLogLine('warning', `scan — skipped ${skipped}`, 'scan');
       });
       const configWarnings = configWarningsOf(scanned, projectRoot);
-      configWarnings.forEach(w => writeMcpLogLine('warning', `scan — config ${w}`, 'scan'));
+      configWarnings.forEach(w => { writeMcpLogLine('warning', `scan — config ${w}`, 'scan'); });
       const notes = scanNotes(skippedBases, configWarnings);
       const bases = scanned.map(s => s.base);
       const filesToScan = combinedFilesToScan(scanned, projectRoot);
@@ -292,11 +293,11 @@ server.registerTool(
         if (!acquireLock(knowledgeDir)) {
           return createOutputMessage('A scan is already in progress for this project.');
         }
-        const samplerLog = (level: LoggingLevel, msg: string,) => writeMcpLogLine(level, msg, 'sampler');
+        const samplerLog = (level: LoggingLevel, msg: string,) => { writeMcpLogLine(level, msg, 'sampler'); };
         const onProgress = (done: number, total: number, msg: string) => reportProgress(extra, done, total, msg);
         try {
           const batches = prepareAnalysisBatches(filesToScan, bases, projectRoot, scanConfig);
-          const mergeLog = (level: LoggingLevel, msg: string) => writeMcpLogLine(level, msg, 'merge');
+          const mergeLog = (level: LoggingLevel, msg: string) => { writeMcpLogLine(level, msg, 'merge'); };
           await runSampling(
             batches,
             server,
@@ -384,11 +385,11 @@ if (!USE_MCP_SAMPLING) {
       if (!root) {
         return createOutputMessage('No MCP roots available. Cannot determine project location.', true);
       }
-      const knowledgeDir = findKnowledgeDir(root) || path.join(root, KNOWLEDGE_DIRECTORY);
+      const knowledgeDir = findKnowledgeDir(root) ?? path.join(root, KNOWLEDGE_DIRECTORY);
 
       try {
         const projectRoot = toAbsReal(path.dirname(knowledgeDir), '.');
-        const log = (level: LoggingLevel, msg: string) => writeMcpLogLine(level, msg, 'submit');
+        const log = (level: LoggingLevel, msg: string) => { writeMcpLogLine(level, msg, 'submit'); };
         const merged = await mergeRoutedResults(args.results as SamplingFileSummary[], projectRoot, collectKnowledgeBases(knowledgeDir), log);
         writeMcpLogLine('info', `submit_analysis — merged ${merged} of ${args.results.length} file(s)`, 'submit');
         return createOutputMessage(`Analysis for ${merged} of ${args.results.length} files submitted successfully`);
@@ -423,7 +424,7 @@ server.registerTool(
     },
     _meta: QUERY_META,
   },
-  async (args) => {
+  (args) => {
     writeMcpLogLine('info', `query — keywords: "${args.keywords}"`, 'query');
     const root = assertRoots();
     if (!root) {
@@ -431,7 +432,7 @@ server.registerTool(
     }
     try {
       const foundKnowledgeDir = findKnowledgeDir(root);
-      const knowledgeDir = foundKnowledgeDir || path.join(root, KNOWLEDGE_DIRECTORY);
+      const knowledgeDir = foundKnowledgeDir ?? path.join(root, KNOWLEDGE_DIRECTORY);
       let subKnowledgeOverride: SubKnowledgeRef[] | undefined;
 
       if (!foundKnowledgeDir) {
@@ -444,8 +445,8 @@ server.registerTool(
       const keywords = parseKeywords(args.keywords);
       const scope = args.scope;
       const maxResults = args.max || QUERY_RESULT_MAX;
-      const format = args.format || FORMAT_GROUPED;
-      const verbosity: VerbosityType = args.verbosity ?? 'full';
+      const format = args.format;
+      const verbosity: VerbosityType = args.verbosity;
 
       const scoredFiles: ScoredFileSummary[] = query(knowledgeDir, keywords, scope, maxResults, args.role, subKnowledgeOverride);
       const output: FluentOutput = generateQueryOutput(scoredFiles, format, verbosity);
@@ -472,7 +473,7 @@ server.registerTool(
           }
         });
       }
-      if (USE_STRUCTURED_CONTENT) queryResult.structuredContent = output as Record<string, unknown>;
+      if (USE_STRUCTURED_CONTENT) queryResult.structuredContent = { ...output };
       return queryResult;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, before, after } from "node:test";
-import { expect } from "./helpers/expect.js";
+import { defined, expect } from "./helpers/expect.js";
 import { handleBatchRead } from "../src/tools/read.js";
 import { handleBatchEdit } from "../src/tools/edit.js";
 import { formatReadContent } from "../src/lib/envelope.js";
@@ -37,7 +37,7 @@ describe("batch_read — images", () => {
     const dir = await folder({ "logo.png": PNG });
     const p = join(dir, "logo.png");
     const out = await read({ requests: [{ path: p, mode: "compact" }] });
-    const r = out.results[0]!;
+    const r = defined(out.results[0]);
     expect(r.error).toBeUndefined();
     expect(r.media_type).toBe("image/png");
     expect(r.size_bytes).toBe(PNG.length);
@@ -54,7 +54,7 @@ describe("batch_read — images", () => {
       { path: p, mode: "verbatim", offset: 50, count: 2 },
     ] });
     expect(out.results).toHaveLength(1);
-    expect(out.results[0]!.media_type).toBe("image/png");
+    expect(defined(out.results[0]).media_type).toBe("image/png");
   });
 });
 
@@ -67,10 +67,10 @@ describe("batch_read — files without text", () => {
     });
     const out = await read({ requests: ["a.pdf", "b.docx", "c.bin"].map(n => ({ path: join(dir, n), mode: "compact" as const })) });
     const [pdf, docx, bin] = out.results;
-    expect(pdf!.error?.reason).toBe("not_supported");
-    expect(pdf!.error?.message).toContain("native Read");
-    expect(docx!.error?.message).toContain("(.docx)");
-    expect(bin!.error?.message).toContain("binary file");
+    expect(defined(pdf).error?.reason).toBe("not_supported");
+    expect(defined(pdf).error?.message).toContain("native Read");
+    expect(defined(docx).error?.message).toContain("(.docx)");
+    expect(defined(bin).error?.message).toContain("binary file");
   });
 
   it("glob search skips binaries without errors", async () => {
@@ -79,13 +79,13 @@ describe("batch_read — files without text", () => {
     expect(out.results.filter(r => r.error)).toHaveLength(0);
     const matched = out.results.filter(r => (r.match_count ?? 0) > 0);
     expect(matched.map(r => r.path)).toEqual([join(dir, "a.txt")]);
-    expect(matched[0]!.content).toBe("2:needle");
+    expect(defined(matched[0]).content).toBe("2:needle");
   });
 
   it("glob search matching only binaries reports no matches", async () => {
     const dir = await folder({ "logo.png": PNG });
     const out = await read({ requests: [{ path: join(dir, "*.png"), mode: "compact", searchTerm: "needle" }] });
-    expect(out.results[0]!.match_count).toBe(0);
+    expect(defined(out.results[0]).match_count).toBe(0);
     const text = formatReadContent(out).map(b => (b.type === "text" ? b.text : "")).join("");
     expect(text).toContain("No matches for 'needle'");
   });
@@ -93,8 +93,8 @@ describe("batch_read — files without text", () => {
   it("search on an explicitly named binary is an error", async () => {
     const dir = await folder({ "logo.png": PNG });
     const out = await read({ requests: [{ path: join(dir, "logo.png"), mode: "compact", searchTerm: "needle" }] });
-    expect(out.results[0]!.error?.reason).toBe("not_supported");
-    expect(out.results[0]!.error?.message).toContain("not searched");
+    expect(defined(out.results[0]).error?.reason).toBe("not_supported");
+    expect(defined(out.results[0]).error?.message).toContain("not searched");
   });
 });
 
@@ -106,7 +106,8 @@ describe("formatReadContent — images", () => {
   it("emits a header block followed by an image block", () => {
     const blocks = formatReadContent({ results: [image("/a.png")], images: new Map([["/a.png", { mimeType: "image/png", base64: "AAAA" }]]) });
     expect(blocks).toHaveLength(2);
-    expect(blocks[0]!.type === "text" && blocks[0]!.text).toBe("<!-- Image '/a.png' (image/png, 2.0 KB) -->\n");
+    const [header] = blocks;
+    expect(header?.type === "text" && header.text).toBe("<!-- Image '/a.png' (image/png, 2.0 KB) -->\n");
     expect(blocks[1]).toEqual({ type: "image", data: "AAAA", mimeType: "image/png", annotations: { audience: ["assistant"], priority: 0.8 } });
   });
 
@@ -114,7 +115,7 @@ describe("formatReadContent — images", () => {
     const images = new Map([["/a.png", { mimeType: "image/png", base64: "AAAA" }], ["/b.png", { mimeType: "image/png", base64: "BBBB" }]]);
     const blocks = formatReadContent({ results: [image("/a.png"), image("/b.png")], images }, [], false, 100);
     expect(blocks.filter(b => b.type === "image")).toHaveLength(1);
-    const last = blocks.at(-1)!;
+    const last = defined(blocks.at(-1));
     expect(last.type === "text" && last.text).toContain("could not return: /b.png");
   });
 });
@@ -126,8 +127,8 @@ describe("batch_edit — files without text", () => {
     const dir = await folder({ "logo.png": PNG });
     const p = join(dir, "logo.png");
     const out = await edit(p, "needle");
-    expect(out.results[0]!.status).toBe("error");
-    expect(out.results[0]!.error?.reason).toBe("not_supported");
+    expect(defined(out.results[0]).status).toBe("error");
+    expect(defined(out.results[0]).error?.reason).toBe("not_supported");
     expect(await readFile(p)).toEqual(PNG);
   });
 
@@ -142,7 +143,7 @@ describe("batch_edit — files without text", () => {
   it("glob edit matching only binaries is an error", async () => {
     const dir = await folder({ "logo.png": PNG });
     const out = await edit(join(dir, "*.png"), "needle");
-    expect(out.results[0]!.error?.reason).toBe("not_supported");
-    expect(out.results[0]!.error?.message).toContain("no text files matched");
+    expect(defined(out.results[0]).error?.reason).toBe("not_supported");
+    expect(defined(out.results[0]).error?.message).toContain("no text files matched");
   });
 });

@@ -40,7 +40,7 @@ function plural(count: number, singular: string, pluralForm = `${singular}s`): s
 
 export function formatReadContent(
   result: ReadOutput & Partial<Pick<ReadOutputWithSources, "sources" | "images">>,
-  requests: ReadonlyArray<ReadRequest> = [],
+  requests: readonly ReadRequest[] = [],
   addUserAudience = false,
   maxChars = 0,
 ): ReadToolContent[] {
@@ -80,7 +80,7 @@ export function formatReadContent(
   return output;
 }
 
-type Placement = { blocks: ReadToolContent[]; chars: number; stop: boolean };
+interface Placement { blocks: ReadToolContent[]; chars: number; stop: boolean }
 
 // Fits one result into the remaining budget. Over budget: truncate line-oriented reads at a line
 // boundary, emit a non-truncatable first result whole to guarantee progress, otherwise defer it (no blocks).
@@ -104,7 +104,7 @@ function placeResult(
 
 // One line per search that matched in no file; files without matches are otherwise
 // omitted like grep does. Tiny, so emitted outside the output budget.
-function buildNoMatchBlock(results: ReadonlyArray<ReadResult>): ToolContentResult | null {
+function buildNoMatchBlock(results: readonly ReadResult[]): ToolContentResult | null {
   const matched = new Set<string>();
   const unmatched = new Map<string, string>();
   for (const search of results.flatMap(r => r.searches ?? [])) {
@@ -142,7 +142,7 @@ function escapeLineBreaks(text: string): string {
   return text.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
 }
 
-function buildOmittedMarker(paths: ReadonlyArray<string>): ToolContentResult {
+function buildOmittedMarker(paths: readonly string[]): ToolContentResult {
   const list = paths.map(shortenPath).join(', ');
   return {
     type: 'text',
@@ -161,7 +161,7 @@ function searchTruncationMarkerText(kept: number, total: number): string {
 
 // How many leading search result lines fit into `budget` once the header and truncation-marker
 // overhead is reserved. Always keeps at least one so a truncated block stays useful.
-function countUnitsWithinBudget(units: ReadonlyArray<string>, budget: number, headerChars: number, markerChars: number): number {
+function countUnitsWithinBudget(units: readonly string[], budget: number, headerChars: number, markerChars: number): number {
   const contentBudget = budget - headerChars - markerChars - 3; // 3 = "\n" after header, content and marker
   let kept = 0;
   let contentChars = 0;
@@ -225,7 +225,7 @@ function truncateSearchBlock(r: ReadResult, budget: number): ToolContentResult |
   return block;
 }
 
-export function formatEditContent(result: EditOutput, files: ReadonlyArray<EditFile> = [], addUserAudience = false, dryRun?: boolean): ToolContentResult[] {
+export function formatEditContent(result: EditOutput, files: readonly EditFile[] = [], addUserAudience = false, dryRun?: boolean): ToolContentResult[] {
   const allResults = result.results;
   const totalOps = allResults.reduce((sum, r) => sum + r.totalOps, 0);
   const nonOkOps = allResults.reduce((sum, r) => sum + r.ops.length, 0);
@@ -300,7 +300,7 @@ export function formatEditContent(result: EditOutput, files: ReadonlyArray<EditF
 }
 
 function readResultToBlock(r: ReadResult): ToolContentResult {
-  return createToolOutputForAssistant(`${readResultHeader(r)}\n${r.content ?? ""}`);
+  return createToolOutputForAssistant(`${readResultHeader(r)}\n${r.content}`);
 }
 
 function imageResultBlocks(r: ReadResult, image: ImageData | undefined): ReadToolContent[] {
@@ -366,14 +366,13 @@ function createToolOutputForUser(text: string): ToolContentResult {
 }
 
 function buildReadSummary(
-  requests: ReadonlyArray<ReadRequest>,
-  results: ReadonlyArray<ReadResult>,
+  requests: readonly ReadRequest[],
+  results: readonly ReadResult[],
 ): string {
   const modeCounts = new Map<string, number>();
   const searchTerms: string[] = [];
   for (const r of requests) {
-    const m = r.mode ?? 'compact';
-    modeCounts.set(m, (modeCounts.get(m) ?? 0) + 1);
+    modeCounts.set(r.mode, (modeCounts.get(r.mode) ?? 0) + 1);
     if (r.searchTerm) searchTerms.push(`"${r.searchTerm}"`);
     if (r.searchRegex) searchTerms.push(`/${r.searchRegex}/`);
   }
@@ -386,8 +385,8 @@ function buildReadSummary(
 }
 
 function buildEditSummary(
-  files: ReadonlyArray<EditFile>,
-  results: ReadonlyArray<FileResult>,
+  files: readonly EditFile[],
+  results: readonly FileResult[],
 ): string {
   const opCounts = new Map<string, number>();
   for (const f of files) {

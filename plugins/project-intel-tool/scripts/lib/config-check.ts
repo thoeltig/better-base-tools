@@ -29,7 +29,7 @@ interface CharCap {
 /** One read path available to the analysis subagent, caps sorted ascending; caps[0] binds. */
 interface ReadPath {
   tool: string;
-  caps: CharCap[];
+  caps: [CharCap, ...CharCap[]];
 }
 
 function parseTokens(raw: string | undefined, fallback: number): number {
@@ -68,7 +68,7 @@ function metaCharCap(raw: string | undefined): number {
  * MAX_MCP_OUTPUT_TOKENS limit for that tool rather than being combined with it,
  * so raising MAX_MCP_OUTPUT_TOKENS has no effect once the annotation is present.
  */
-function batchReadCaps(env: NodeJS.ProcessEnv, projectCharsPerToken: number): CharCap[] {
+function batchReadCaps(env: NodeJS.ProcessEnv, projectCharsPerToken: number): ReadPath['caps'] {
   const metaChars = metaCharCap(env[ENV_BATCH_READ_META]);
   const harnessCap: CharCap = Number.isFinite(metaChars)
     ? { chars: metaChars, key: ENV_BATCH_READ_META, unit: 'chars', charsPerToken: 1 }
@@ -77,7 +77,7 @@ function batchReadCaps(env: NodeJS.ProcessEnv, projectCharsPerToken: number): Ch
   const serverRatio = parseRatio(env[ENV_BATCH_CHARS_PER_TOKEN], DEFAULT_BATCH_CHARS_PER_TOKEN);
   const serverCap = tokenCap(env[ENV_BATCH_READ_TOKENS], DEFAULT_BATCH_READ_TOKENS, ENV_BATCH_READ_TOKENS, serverRatio);
 
-  return [harnessCap, serverCap].sort((a, b) => a.chars - b.chars);
+  return harnessCap.chars <= serverCap.chars ? [harnessCap, serverCap] : [serverCap, harnessCap];
 }
 
 function readPaths(env: NodeJS.ProcessEnv, projectCharsPerToken: number): ReadPath[] {
@@ -91,7 +91,7 @@ function readPaths(env: NodeJS.ProcessEnv, projectCharsPerToken: number): ReadPa
 }
 
 function describeCaps(path: ReadPath): string {
-  const [binding, ...rest] = path.caps as [CharCap, ...CharCap[]];
+  const [binding, ...rest] = path.caps;
   const others = rest.length > 0 ? `, then ${rest.map(c => c.key).join(', ')}` : '';
   return `${path.tool} caps at ${binding.chars} chars (${binding.key}${others})`;
 }
@@ -118,11 +118,11 @@ export function checkReadCapacity(env: NodeJS.ProcessEnv): string | null {
   const charsPerToken = parseRatio(env[ENV_CHARS_PER_TOKEN], DEFAULT_SCAN_CONFIG.charsPerToken);
   const batchChars = Math.ceil(batchTokens * charsPerToken);
 
-  const tooSmall = readPaths(env, charsPerToken).filter(p => p.caps[0]!.chars < batchChars);
+  const tooSmall = readPaths(env, charsPerToken).filter(p => p.caps[0].chars < batchChars);
   if (tooSmall.length === 0) return null;
 
-  const smallest = Math.min(...tooSmall.map(p => p.caps[0]!.chars));
-  const advice = [...new Map(tooSmall.map(p => [p.caps[0]!.key, p.caps[0]!])).values()]
+  const smallest = Math.min(...tooSmall.map(p => p.caps[0].chars));
+  const advice = [...new Map(tooSmall.map(p => [p.caps[0].key, p.caps[0]])).values()]
     .map(cap => raiseAdvice(cap, batchChars))
     .join(' and ');
 

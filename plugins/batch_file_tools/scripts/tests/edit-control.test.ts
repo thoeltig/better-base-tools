@@ -2,7 +2,7 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, before, after, beforeEach } from "node:test";
-import { expect } from "./helpers/expect.js";
+import { defined, expect } from "./helpers/expect.js";
 import { handleBatchEdit } from "../src/tools/edit.js";
 import type { EditInput } from "../src/types.js";
 
@@ -34,7 +34,7 @@ async function readText(p: string): Promise<string> {
 }
 
 async function edit({ dryRun = false, ...input }: EditInput & { dryRun?: boolean }) {
-  return handleBatchEdit(input as EditInput, [workDir], dryRun);
+  return handleBatchEdit(input, [workDir], dryRun);
 }
 
 describe("stopOnError — file level", () => {
@@ -53,10 +53,10 @@ describe("stopOnError — file level", () => {
         },
       ],
     });
-    const ops = out.results[0]!.ops;
+    const ops = defined(out.results[0]).ops;
     expect(ops).toHaveLength(1);
-    expect(ops[0]!.index).toBe(1);
-    expect(ops[0]!.status).toBe("error");
+    expect(defined(ops[0]).index).toBe(1);
+    expect(defined(ops[0]).status).toBe("error");
     expect(await readText(p)).toBe("A\nB\nC\nD\nE\n");
   });
 
@@ -75,8 +75,8 @@ describe("stopOnError — file level", () => {
         },
       ],
     });
-    expect(out.results[0]!.ops[0]!.status).toBe("error");
-    expect(out.results[0]!.ops[1]!.status).toBe("skipped");
+    expect(defined(defined(out.results[0]).ops[0]).status).toBe("error");
+    expect(defined(defined(out.results[0]).ops[1]).status).toBe("skipped");
     expect(await readText(p)).toBe("A\n"); // no write
   });
 
@@ -96,16 +96,16 @@ describe("stopOnError — file level", () => {
         },
       ],
     });
-    const r = out.results[0]!;
+    const r = defined(out.results[0]);
     expect(r.status).toBe("partial");
     expect(r.totalOps).toBe(4);
     // only non-ok ops are reported, so the two successful appends are implied by totalOps
     expect(r.ops).toHaveLength(2);
-    expect(r.ops[0]!.status).toBe("error");
-    expect(r.ops[1]!.status).toBe("skipped");
+    expect(defined(r.ops[0]).status).toBe("error");
+    expect(defined(r.ops[1]).status).toBe("skipped");
     // a skipped op names itself, since execution order differs from request order
-    expect(r.ops[1]!.type).toBe("write");
-    expect(r.ops[1]!.target).toBe("mode: append");
+    expect(defined(r.ops[1]).type).toBe("write");
+    expect(defined(r.ops[1]).target).toBe("mode: append");
     expect(await readText(p)).toBe("A\nB\nC\n");
   });
 });
@@ -126,8 +126,8 @@ describe("stopOnError — op level", () => {
         },
       ],
     });
-    expect(out.results[0]!.ops[0]!.status).toBe("error");
-    expect(out.results[0]!.ops[1]!.status).toBe("skipped");
+    expect(defined(defined(out.results[0]).ops[0]).status).toBe("error");
+    expect(defined(defined(out.results[0]).ops[1]).status).toBe("skipped");
     expect(await readText(p)).toBe("A\n");
   });
 
@@ -146,8 +146,8 @@ describe("stopOnError — op level", () => {
         },
       ],
     });
-    expect(out.results[0]!.ops).toHaveLength(1);
-    expect(out.results[0]!.ops[0]!.status).toBe("error");
+    expect(defined(out.results[0]).ops).toHaveLength(1);
+    expect(defined(defined(out.results[0]).ops[0]).status).toBe("error");
     expect(await readText(p)).toBe("A\nB\n");
   });
 });
@@ -164,8 +164,8 @@ describe("stopOnError — root level", () => {
         { path: b, ops: [{ type: "write", mode: "append", content: "B2\n" }] }, // should be skipped
       ],
     });
-    expect(out.results[0]!.ops[0]!.status).toBe("error");
-    expect(out.results[1]!.ops[0]!.status).toBe("skipped");
+    expect(defined(defined(out.results[0]).ops[0]).status).toBe("error");
+    expect(defined(defined(out.results[1]).ops[0]).status).toBe("skipped");
     expect(await readText(b)).toBe("B\n");
   });
 
@@ -179,9 +179,9 @@ describe("stopOnError — root level", () => {
         { path: b, ops: [{ type: "write", mode: "append", content: "B2\n" }] }, // should run
       ],
     });
-    expect(out.results[0]!.ops[0]!.status).toBe("error");
-    expect(out.results[1]!.status).toBe("ok");
-    expect(out.results[1]!.ops).toHaveLength(0);
+    expect(defined(defined(out.results[0]).ops[0]).status).toBe("error");
+    expect(defined(out.results[1]).status).toBe("ok");
+    expect(defined(out.results[1]).ops).toHaveLength(0);
     expect(await readText(b)).toBe("B\nB2\n");
   });
 });
@@ -193,8 +193,8 @@ describe("dryRun", () => {
       dryRun: true,
       files: [{ path: p, ops: [{ type: "write", mode: "append", content: "world\n" }] }],
     });
-    expect(out.results[0]!.status).toBe("ok");
-    expect(out.results[0]!.ops).toHaveLength(0);
+    expect(defined(out.results[0]).status).toBe("ok");
+    expect(defined(out.results[0]).ops).toHaveLength(0);
     expect(await readText(p)).toBe("hello\n"); // unchanged
   });
 
@@ -204,8 +204,8 @@ describe("dryRun", () => {
       dryRun: true,
       files: [{ path: p, ops: [{ type: "write", mode: "overwrite", content: "x\n" }] }],
     });
-    expect(out.results[0]!.status).toBe("ok");
-    expect(out.results[0]!.ops).toHaveLength(0);
+    expect(defined(out.results[0]).status).toBe("ok");
+    expect(defined(out.results[0]).ops).toHaveLength(0);
     const exists = await readFile(p).then(() => true).catch(() => false);
     expect(exists).toBe(false);
   });
@@ -218,7 +218,7 @@ describe("output: non-ok ops only", () => {
       dryRun: false,
       files: [{ path: p, ops: [{ type: "write", mode: "append", content: "c\n" }] }],
     });
-    const fr = out.results[0]!;
+    const fr = defined(out.results[0]);
     expect(fr.status).toBe("ok");
     expect(fr.ops).toEqual([]);
   });
@@ -237,10 +237,10 @@ describe("output: non-ok ops only", () => {
         },
       ],
     });
-    const fr = out.results[0]!;
+    const fr = defined(out.results[0]);
     expect(fr.status).toBe("partial");
     expect(fr.ops).toHaveLength(1);
-    const failed = fr.ops[0]!;
+    const failed = defined(fr.ops[0]);
     expect(failed.index).toBe(1);
     expect(failed.type).toBe("replace");
     expect(failed.status).toBe("error");
@@ -257,7 +257,7 @@ describe("output: non-ok ops only", () => {
         },
       ],
     });
-    const fr = out.results[0]!;
+    const fr = defined(out.results[0]);
     expect(fr.status).toBe("error");
     expect(fr.error?.reason).toBe("not_authorized");
   });
@@ -280,8 +280,8 @@ describe("stopOnError resolution (op > file > root)", () => {
         },
       ],
     });
-    expect(out.results[0]!.ops).toHaveLength(1);
-    expect(out.results[0]!.ops[0]!.status).toBe("error");
+    expect(defined(out.results[0]).ops).toHaveLength(1);
+    expect(defined(defined(out.results[0]).ops[0]).status).toBe("error");
     expect(await readText(p)).toBe("A\nB\n");
   });
 
@@ -306,9 +306,9 @@ describe("stopOnError resolution (op > file > root)", () => {
         },
       ],
     });
-    expect(out.results[0]!.ops).toHaveLength(1);
-    expect(out.results[0]!.ops[0]!.status).toBe("error");
-    expect(out.results[1]!.status).toBe("skipped");
+    expect(defined(out.results[0]).ops).toHaveLength(1);
+    expect(defined(defined(out.results[0]).ops[0]).status).toBe("error");
+    expect(defined(out.results[1]).status).toBe("skipped");
     expect(await readText(b)).toBe("B\n");
   });
 });

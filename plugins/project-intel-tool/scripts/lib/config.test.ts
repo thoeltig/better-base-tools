@@ -3,19 +3,19 @@ import { expect } from '../tests/helpers/expect.js';
 import { parseConfigArg, parseConfigArgRecord } from './config.js';
 
 const originalArgv = process.argv.slice();
-const savedEnv: Record<string, string | undefined> = {};
+const savedEnv = new Map<string, string | undefined>();
 
 function stubEnv(key: string, value: string) {
-  savedEnv[key] = process.env[key];
+  savedEnv.set(key, process.env[key]);
   process.env[key] = value;
 }
 
 function unstubAllEnvs() {
-  for (const [key, val] of Object.entries(savedEnv)) {
-    if (val === undefined) delete process.env[key];
+  for (const [key, val] of savedEnv) {
+    if (val === undefined) Reflect.deleteProperty(process.env, key);
     else process.env[key] = val;
   }
-  for (const key of Object.keys(savedEnv)) delete savedEnv[key];
+  savedEnv.clear();
 }
 
 afterEach(() => {

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, before, after, beforeEach } from "node:test";
-import { expect } from "./helpers/expect.js";
+import { defined, expect } from "./helpers/expect.js";
 import { handleBatchEdit } from "../src/tools/edit.js";
 import type { EditFile, EditOp } from "../src/types.js";
 
@@ -42,21 +42,21 @@ describe("write op — create new file", () => {
   it("creates a new file with content", async () => {
     const p = tmpPath("new.txt");
     const out = await runEdit({ path: p, ops: [{ type: "write", mode: "overwrite", content: "hello\n" }] });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("hello\n");
   });
 
   it("auto-creates missing parent directories", async () => {
     const p = join(workDir, `${counter}-nested/sub/dir/file.txt`);
     const out = await runEdit({ path: p, ops: [{ type: "write", mode: "overwrite", content: "x\n" }] });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(existsSync(p)).toBe(true);
   });
 
   it("empty content produces empty file", async () => {
     const p = tmpPath("empty.txt");
     const out = await runEdit({ path: p, ops: [{ type: "write", mode: "overwrite", content: "" }] });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("");
   });
 });
@@ -65,14 +65,14 @@ describe("write op — overwrite existing", () => {
   it("replaces existing content", async () => {
     const p = await fixture("ow.txt", "line1\nline2\nline3\n");
     const out = await runEdit({ path: p, ops: [{ type: "write", mode: "overwrite", content: "only\n" }] });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("only\n");
   });
 
   it("creates file if missing", async () => {
     const p = tmpPath("ow_new.txt");
     const out = await runEdit({ path: p, ops: [{ type: "write", mode: "overwrite", content: "x\n" }] });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("x\n");
   });
 });
@@ -81,21 +81,21 @@ describe("write op — append", () => {
   it("appends to EOF of existing file", async () => {
     const p = await fixture("app.txt", "a\nb\n");
     const out = await runEdit({ path: p, ops: [{ type: "write", mode: "append", content: "c\n" }] });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("a\nb\nc\n");
   });
 
   it("creates file if missing", async () => {
     const p = tmpPath("app_new.txt");
     const out = await runEdit({ path: p, ops: [{ type: "write", mode: "append", content: "hi\n" }] });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("hi\n");
   });
 
   it("appends literally — no implicit newline when file has no trailing newline", async () => {
     const p = await fixture("no_nl.txt", "abc");
     const out = await runEdit({ path: p, ops: [{ type: "write", mode: "append", content: "def\n" }] });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("abcdef\n");
   });
 });
@@ -107,7 +107,7 @@ describe("insert_at_line op", () => {
       path: p,
       ops: [{ type: "insert_at_line", line: 2, content: "X\n" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("A\nX\nB\nC\n");
   });
 
@@ -117,7 +117,7 @@ describe("insert_at_line op", () => {
       path: p,
       ops: [{ type: "insert_at_line", line: 3, content: "C\n" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("A\nB\nC\n");
   });
 
@@ -127,7 +127,7 @@ describe("insert_at_line op", () => {
       path: p,
       ops: [{ type: "insert_at_line", line: 99, content: "X\n" }],
     });
-    const op = out.results[0]!.ops[0]!;
+    const op = defined(defined(out.results[0]).ops[0]);
     expect(op.status).toBe("error");
     expect(op.reason).toBe("invalid_range");
     expect(await readText(p)).toBe("A\nB\n"); // unchanged
@@ -139,7 +139,7 @@ describe("insert_at_line op", () => {
       path: p,
       ops: [{ type: "insert_at_line", line: 2, content: "X" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("A\nX\nB\n");
   });
 
@@ -149,7 +149,7 @@ describe("insert_at_line op", () => {
       path: p,
       ops: [{ type: "insert_at_line", line: 2, content: "X" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("A\r\nX\r\nB\r\n");
   });
 });
@@ -161,7 +161,7 @@ describe("replace_range op", () => {
       path: p,
       ops: [{ type: "replace_range", start: 2, end: 4, content: "X\nY\n" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("1\nX\nY\n5\n");
   });
 
@@ -171,7 +171,7 @@ describe("replace_range op", () => {
       path: p,
       ops: [{ type: "replace_range", start: 3, end: 1, content: "x\n" }],
     });
-    expect(out.results[0]!.ops[0]!.reason).toBe("invalid_range");
+    expect(defined(defined(out.results[0]).ops[0]).reason).toBe("invalid_range");
   });
 
   it("end beyond EOF returns invalid_range", async () => {
@@ -180,7 +180,7 @@ describe("replace_range op", () => {
       path: p,
       ops: [{ type: "replace_range", start: 1, end: 99, content: "x\n" }],
     });
-    expect(out.results[0]!.ops[0]!.reason).toBe("invalid_range");
+    expect(defined(defined(out.results[0]).ops[0]).reason).toBe("invalid_range");
   });
 });
 
@@ -194,7 +194,7 @@ describe("phased execution order", () => {
       { type: "replace_range", start: 4, end: 5, content: "REPL\n" }, // original lines 4-5
     ];
     const out = await runEdit({ path: p, ops });
-    expect(out.results[0]!.ops.every((o) => o.status === "ok")).toBe(true);
+    expect(defined(out.results[0]).ops.every((o) => o.status === "ok")).toBe(true);
     expect(await readText(p)).toBe("1\nINS2\n2\n3\nREPL\n");
   });
 
@@ -206,7 +206,7 @@ describe("phased execution order", () => {
       { type: "replace", old: "B", new: "BEE" },
     ];
     const out = await runEdit({ path: p, ops });
-    expect(out.results[0]!.ops.every((o) => o.status === "ok")).toBe(true);
+    expect(defined(out.results[0]).ops.every((o) => o.status === "ok")).toBe(true);
     expect(await readText(p)).toBe("HEAD\nA\nBEE\nC\nTAIL\n");
   });
 
@@ -219,12 +219,12 @@ describe("phased execution order", () => {
         { type: "replace_range", start: 4, end: 7, content: "Y\n" },
       ],
     });
-    const ops = out.results[0]!.ops;
-    expect(ops[0]!.status).toBe("error");
-    expect(ops[0]!.reason).toBe("invalid_range");
-    expect(ops[0]!.hint?.next_action).toMatch(/overlaps with op at index 1/);
-    expect(ops[1]!.status).toBe("error");
-    expect(ops[1]!.hint?.next_action).toMatch(/overlaps with op at index 0/);
+    const ops = defined(out.results[0]).ops;
+    expect(defined(ops[0]).status).toBe("error");
+    expect(defined(ops[0]).reason).toBe("invalid_range");
+    expect(defined(ops[0]).hint?.next_action).toMatch(/overlaps with op at index 1/);
+    expect(defined(ops[1]).status).toBe("error");
+    expect(defined(ops[1]).hint?.next_action).toMatch(/overlaps with op at index 0/);
     expect(await readText(p)).toBe("1\n2\n3\n4\n5\n6\n7\n8\n"); // unchanged
   });
 
@@ -237,9 +237,9 @@ describe("phased execution order", () => {
         { type: "insert_at_line", line: 3, content: "Y\n" },
       ],
     });
-    const ops = out.results[0]!.ops;
-    expect(ops[0]!.reason).toBe("invalid_range");
-    expect(ops[1]!.reason).toBe("invalid_range");
+    const ops = defined(out.results[0]).ops;
+    expect(defined(ops[0]).reason).toBe("invalid_range");
+    expect(defined(ops[1]).reason).toBe("invalid_range");
     expect(await readText(p)).toBe("1\n2\n3\n4\n5\n");
   });
 
@@ -252,7 +252,7 @@ describe("phased execution order", () => {
         { type: "insert_at_line", line: 4, content: "Y\n" },
       ],
     });
-    expect(out.results[0]!.ops.every((o) => o.status === "ok")).toBe(true);
+    expect(defined(out.results[0]).ops.every((o) => o.status === "ok")).toBe(true);
     expect(await readText(p)).toBe("1\nX\nY\n4\n5\n");
   });
 
@@ -265,8 +265,8 @@ describe("phased execution order", () => {
         { type: "insert_at_line", line: 2, content: "Y\n" },
       ],
     });
-    expect(out.results[0]!.ops[0]!.reason).toBe("invalid_range");
-    expect(out.results[0]!.ops[1]!.reason).toBe("invalid_range");
+    expect(defined(defined(out.results[0]).ops[0]).reason).toBe("invalid_range");
+    expect(defined(defined(out.results[0]).ops[1]).reason).toBe("invalid_range");
     expect(await readText(p)).toBe("A\nB\n");
   });
 
@@ -278,13 +278,13 @@ describe("phased execution order", () => {
       { type: "write", mode: "append", content: "Z\n" }, // phase 2, skipped
     ];
     const out = await runEdit({ path: p, stopOnError: true, ops });
-    const ops_out = out.results[0]!.ops;
+    const ops_out = defined(out.results[0]).ops;
     // Execution order: line 99 first (error) → line 1 skipped → append skipped.
     // Result maps back to input order: [skipped, error, skipped].
-    expect(ops_out[0]!.status).toBe("skipped");
-    expect(ops_out[1]!.status).toBe("error");
-    expect(ops_out[1]!.reason).toBe("invalid_range");
-    expect(ops_out[2]!.status).toBe("skipped");
+    expect(defined(ops_out[0]).status).toBe("skipped");
+    expect(defined(ops_out[1]).status).toBe("error");
+    expect(defined(ops_out[1]).reason).toBe("invalid_range");
+    expect(defined(ops_out[2]).status).toBe("skipped");
     expect(await readText(p)).toBe("A\nB\n"); // unchanged
   });
 
@@ -295,7 +295,7 @@ describe("phased execution order", () => {
       { type: "replace", old: "world", new: "WORLD" },
     ];
     const out = await runEdit({ path: p, ops });
-    expect(out.results[0]!.ops.every((o) => o.status === "ok")).toBe(true);
+    expect(defined(out.results[0]).ops.every((o) => o.status === "ok")).toBe(true);
     expect(await readText(p)).toBe("hello\nWORLD\n");
   });
 });
@@ -307,7 +307,7 @@ describe("replace op", () => {
       path: p,
       ops: [{ type: "replace", old: "bar", new: "QUX" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("foo QUX baz\n");
   });
 
@@ -317,7 +317,7 @@ describe("replace op", () => {
       path: p,
       ops: [{ type: "replace", old: "ZZZ_totally_unrelated_1234", new: "YYY" }],
     });
-    const op = out.results[0]!.ops[0]!;
+    const op = defined(defined(out.results[0]).ops[0]);
     expect(op.status).toBe("error");
     expect(op.reason).toBe("not_found");
     expect(op.hint?.nearest_anchor).toBeUndefined();
@@ -334,10 +334,10 @@ describe("replace op", () => {
       // typo: 'betta' instead of 'beta'
       ops: [{ type: "replace", old: "function betta()", new: "function gamma()" }],
     });
-    const op = out.results[0]!.ops[0]!;
+    const op = defined(defined(out.results[0]).ops[0]);
     expect(op.reason).toBe("not_found");
     expect(op.hint?.nearest_anchor).toBeDefined();
-    const anchor = op.hint!.nearest_anchor!;
+    const anchor = defined(defined(op.hint).nearest_anchor);
     expect(anchor.start_line).toBeLessThanOrEqual(4);
     expect(anchor.end_line).toBeGreaterThanOrEqual(4);
     // The anchor content must appear verbatim in the file (usable as edit anchor).
@@ -354,7 +354,7 @@ describe("replace op", () => {
       path: p,
       ops: [{ type: "replace", old: "foo", new: "X" }],
     });
-    const op = out.results[0]!.ops[0]!;
+    const op = defined(defined(out.results[0]).ops[0]);
     expect(op.status).toBe("error");
     expect(op.reason).toBe("ambiguous");
     expect(op.hint?.match_lines).toEqual([1, 3, 5]);
@@ -367,7 +367,7 @@ describe("replace op", () => {
       path: p,
       ops: [{ type: "replace", old: "OLD", new: "NEW" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("a\r\nNEW\r\nb\r\n");
   });
 
@@ -377,7 +377,7 @@ describe("replace op", () => {
       path: p,
       ops: [{ type: "replace", old: "B1\nB2", new: "X" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("a\nX\nc\n");
   });
 });
@@ -389,14 +389,14 @@ describe("replace_all op", () => {
       path: p,
       ops: [{ type: "replace_all", old: "foo", new: "X" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("X bar X baz X\n");
   });
 
   it("missing target file that no op creates: single file-level not_found", async () => {
     const p = tmpPath("does-not-exist.txt");
     const out = await runEdit({ path: p, ops: [{ type: "replace", old: "a", new: "b" }, { type: "replace_all", old: "c", new: "d" }] });
-    const fr = out.results[0]!;
+    const fr = defined(out.results[0]);
     expect(fr.status).toBe("error");
     expect(fr.error).toEqual({ reason: "not_found", message: "" });
     expect(fr.ops.map(o => o.reason)).toEqual(["not_found", "not_found"]);
@@ -406,12 +406,12 @@ describe("replace_all op", () => {
   it("missing target file created by a later write: earlier op fails with a short op-level hint", async () => {
     const p = tmpPath("created-later.txt");
     const out = await runEdit({ path: p, ops: [{ type: "replace", old: "a", new: "b" }, { type: "write", mode: "overwrite", content: "x\n" }] });
-    const fr = out.results[0]!;
+    const fr = defined(out.results[0]);
     expect(fr.status).toBe("partial");
     expect(fr.error).toBeUndefined();
     expect(fr.ops).toHaveLength(1);
-    expect(fr.ops[0]!.reason).toBe("not_found");
-    expect(fr.ops[0]!.hint?.next_action).toBe("file did not exist when this op ran");
+    expect(defined(fr.ops[0]).reason).toBe("not_found");
+    expect(defined(fr.ops[0]).hint?.next_action).toBe("file did not exist when this op ran");
     expect(await readText(p)).toBe("x\n");
   });
 
@@ -421,7 +421,7 @@ describe("replace_all op", () => {
       path: p,
       ops: [{ type: "replace_all", old: "zzz", new: "x" }],
     });
-    expect(out.results[0]!.ops[0]!.reason).toBe("not_found");
+    expect(defined(defined(out.results[0]).ops[0]).reason).toBe("not_found");
   });
 
   it("safe when new contains old (no infinite loop, no double-replace)", async () => {
@@ -430,7 +430,7 @@ describe("replace_all op", () => {
       path: p,
       ops: [{ type: "replace_all", old: "a", new: "aa" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("aaaaaa\n"); // 3 a's -> 6 a's (each replaced once)
   });
 });
@@ -442,7 +442,7 @@ describe("delete via replace(new='')", () => {
       path: p,
       ops: [{ type: "replace", old: "DROP\n", new: "" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("keep\nkeep\n");
   });
 
@@ -452,7 +452,7 @@ describe("delete via replace(new='')", () => {
       path: p,
       ops: [{ type: "replace", old: "X", new: "" }],
     });
-    expect(out.results[0]!.ops[0]!.reason).toBe("ambiguous");
+    expect(defined(defined(out.results[0]).ops[0]).reason).toBe("ambiguous");
     expect(await readText(p)).toBe("X\nY\nX\n");
   });
 });
@@ -480,7 +480,7 @@ describe("line-ending auto-match", () => {
       path: p,
       ops: [{ type: "replace", old: "beta", new: "BETA" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("alpha\r\nBETA\r\ngamma\r\n");
   });
 
@@ -490,7 +490,7 @@ describe("line-ending auto-match", () => {
       path: p,
       ops: [{ type: "replace", old: "a\nb", new: "X\nY" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     // Replacement \n converts to file dominant CRLF.
     expect(await readText(p)).toBe("X\r\nY\r\nc\r\n");
   });
@@ -501,7 +501,7 @@ describe("line-ending auto-match", () => {
       path: p,
       ops: [{ type: "replace", old: "a\r\nb", new: "X\r\nY" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("X\nY\nc\n");
   });
 
@@ -511,7 +511,7 @@ describe("line-ending auto-match", () => {
       path: p,
       ops: [{ type: "replace_all", old: "x", new: "Y" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("Y\r\nY\r\nY\r\n");
   });
 
@@ -521,7 +521,7 @@ describe("line-ending auto-match", () => {
       path: p,
       ops: [{ type: "replace", old: "drop\n", new: "" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("keep\r\nkeep\r\n");
   });
 
@@ -531,7 +531,7 @@ describe("line-ending auto-match", () => {
       path: p,
       ops: [{ type: "write", mode: "append", content: "x\ny\n" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("head\r\nx\r\ny\r\n");
   });
 
@@ -541,7 +541,7 @@ describe("line-ending auto-match", () => {
       path: p,
       ops: [{ type: "insert_at_line", line: 2, content: "X\nY\n" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("A\r\nX\r\nY\r\nB\r\nC\r\n");
   });
 
@@ -551,7 +551,7 @@ describe("line-ending auto-match", () => {
       path: p,
       ops: [{ type: "replace_range", start: 2, end: 2, content: "X\nY\n" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("1\r\nX\r\nY\r\n3\r\n");
   });
 
@@ -561,7 +561,7 @@ describe("line-ending auto-match", () => {
       path: p,
       ops: [{ type: "write", mode: "overwrite", content: "a\r\nb\nc\r\n" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("a\r\nb\nc\r\n");
   });
 });

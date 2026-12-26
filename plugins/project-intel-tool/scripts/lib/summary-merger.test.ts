@@ -10,7 +10,7 @@ import {
   markFilesAsDeleted,
   toAbsReal,
 } from './summary-merger.js';
-import type { FileSummary, SummariesData } from '../types.js';
+import type { FileSummary, SummariesData, SummariesDataStorage } from '../types.js';
 
 let tmpDir: string;
 let projectRoot: string;
@@ -26,8 +26,8 @@ afterEach(() => {
 
 const abs = (rel: string) => toAbsReal(projectRoot, rel);
 
-function readStoredJson() {
-  return JSON.parse(fs.readFileSync(path.join(tmpDir, 'summaries.json'), 'utf-8'));
+function readStoredJson(): SummariesDataStorage {
+  return JSON.parse(fs.readFileSync(path.join(tmpDir, 'summaries.json'), 'utf-8')) as SummariesDataStorage;
 }
 
 describe('getOrCreateSummaries', () => {
@@ -119,7 +119,7 @@ describe('writeSummaries', () => {
     writeSummaries(tmpDir, data, projectRoot);
     const raw = fs.readFileSync(path.join(tmpDir, 'summaries.json'), 'utf-8');
     expect(raw).toMatch(/\n/);
-    expect(raw).toMatch(/  /);
+    expect(raw).toMatch(/ {2}/);
   });
 
   it('stores relative keys in JSON', () => {
@@ -285,7 +285,7 @@ describe('markFilesAsDeleted', () => {
 
   it('silently ignores files not in summaries', () => {
     const summaries = getOrCreateSummaries(tmpDir, projectRoot);
-    expect(() => markFilesAsDeleted([abs('nonexistent.ts')], summaries, tmpDir, projectRoot)).not.toThrow();
+    expect(() => { markFilesAsDeleted([abs('nonexistent.ts')], summaries, tmpDir, projectRoot); }).not.toThrow();
   });
 
   it('marks multiple files deleted in one call', () => {

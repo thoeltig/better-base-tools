@@ -48,7 +48,7 @@ const CS_CONST_RE = /(?:^|(?<=[{};]))\s*(?:public|internal)\s+(?:static\s+)?cons
 // Relative path mentions: ./foo/bar.ts or ../baz.json
 const REL_PATH_RE = /(?:^|[\s"'`(])(\.\.?\/[a-zA-Z0-9_.\-/]+\.[a-zA-Z]{1,6})(?:[\s"'`)]|$)/gm;
 // Bare path mentions: src/foo/bar.ts
-const BARE_PATH_RE = /\b([a-zA-Z0-9_][a-zA-Z0-9_.\-]*\/[a-zA-Z0-9_.\-/]+\.[a-zA-Z]{1,6})\b/g;
+const BARE_PATH_RE = /\b([a-zA-Z0-9_][a-zA-Z0-9_.-]*\/[a-zA-Z0-9_.\-/]+\.[a-zA-Z]{1,6})\b/g;
 
 function resolveImport(
   importPath: string,
@@ -98,8 +98,8 @@ function parseImportSpecifiers(specStr: string): string[] {
       .filter(Boolean);
   }
   if (trimmed.startsWith('*')) {
-    const m = trimmed.match(/\*\s+as\s+(\w[\w$]*)/);
-    return m ? [m[1]!] : [];
+    const m = /\*\s+as\s+(\w[\w$]*)/.exec(trimmed);
+    return m?.[1] ? [m[1]] : [];
   }
   // default or mixed: "Default" or "Default, { named }"
   const commaIdx = trimmed.indexOf(',');
@@ -115,16 +115,16 @@ function parseImportSpecifiers(specStr: string): string[] {
       if (name) names.push(name);
     });
   } else if (namedPart.startsWith('*')) {
-    const nsm = namedPart.match(/\*\s+as\s+(\w[\w$]*)/);
+    const nsm = /\*\s+as\s+(\w[\w$]*)/.exec(namedPart);
     if (nsm?.[1]) names.push(nsm[1]);
   }
   return names;
 }
 
 function addImport(imports: Record<string, string[]>, source: string, names: string[]): void {
-  if (!imports[source]) imports[source] = [];
+  const known = (imports[source] ??= []);
   for (const n of names) {
-    if (!imports[source]!.includes(n)) imports[source]!.push(n);
+    if (!known.includes(n)) known.push(n);
   }
 }
 
@@ -172,7 +172,7 @@ function parseTsJs(
       if (resolved && !refs.includes(resolved)) refs.push(resolved);
     } else {
       const pkg = resolvePackage(modulePath);
-      if (!imports[pkg]) imports[pkg] = [];
+      imports[pkg] ??= [];
     }
   }
 
@@ -186,7 +186,7 @@ function parseTsJs(
       if (resolved && !refs.includes(resolved)) refs.push(resolved);
     } else {
       const pkg = resolvePackage(modulePath);
-      if (!imports[pkg]) imports[pkg] = [];
+      imports[pkg] ??= [];
     }
   }
 
@@ -199,7 +199,7 @@ function parseTsJs(
       if (resolved && !refs.includes(resolved)) refs.push(resolved);
     } else {
       const pkg = resolvePackage(modulePath);
-      if (!imports[pkg]) imports[pkg] = [];
+      imports[pkg] ??= [];
     }
   }
 
@@ -232,7 +232,7 @@ function parseCSharp(content: string): Pick<FileRefs, 'imports' | 'exports' | 'r
   while ((m = CS_USING_RE.exec(content)) !== null) {
     const cap = m[1];
     if (!cap) continue;
-    if (!imports[cap]) imports[cap] = [];
+    imports[cap] ??= [];
   }
 
   CS_TYPE_RE.lastIndex = 0;
@@ -324,8 +324,9 @@ export function resolveCSImports(map: Map<string, FileRefs>, csContents: Map<str
   // Build namespace → [filePath] lookup
   const namespaceToFiles = new Map<string, string[]>();
   for (const [filePath, ns] of fileNamespace) {
-    if (!namespaceToFiles.has(ns)) namespaceToFiles.set(ns, []);
-    namespaceToFiles.get(ns)!.push(filePath);
+    const files = namespaceToFiles.get(ns);
+    if (files) files.push(filePath);
+    else namespaceToFiles.set(ns, [filePath]);
   }
 
   for (const [filePath, content] of csContents) {
@@ -346,16 +347,16 @@ export function resolveCSImports(map: Map<string, FileRefs>, csContents: Map<str
     const scopedExportToFiles = new Map<string, string[]>();
     for (const candidateFile of candidateFiles) {
       for (const exp of map.get(candidateFile)?.exports ?? []) {
-        if (!scopedExportToFiles.has(exp)) scopedExportToFiles.set(exp, []);
-        scopedExportToFiles.get(exp)!.push(candidateFile);
+        const files = scopedExportToFiles.get(exp);
+        if (files) files.push(candidateFile);
+        else scopedExportToFiles.set(exp, [candidateFile]);
       }
     }
 
     // Match specific usage patterns; skip names exported by more than one candidate
     for (const [name, sourceFiles] of scopedExportToFiles) {
-      if (sourceFiles.length !== 1) continue;
-      const sourceFile = sourceFiles[0]!;
-      if (sourceFile === filePath) continue;
+      const [sourceFile] = sourceFiles;
+      if (sourceFile === undefined || sourceFiles.length !== 1 || sourceFile === filePath) continue;
 
       const isReferenced =
         content.includes(`.${name}(`) ||         // instance/static method call
@@ -365,10 +366,8 @@ export function resolveCSImports(map: Map<string, FileRefs>, csContents: Map<str
         new RegExp(`\\.${name}\\b(?!\\s*[(<])|:\\s*${name}\\b|,\\s*${name}\\b`).test(content); // const/property/interface
 
       if (!isReferenced) continue;
-      if (!refs.imports[sourceFile]) refs.imports[sourceFile] = [];
-      if (!refs.imports[sourceFile]!.includes(name)) {
-        refs.imports[sourceFile]!.push(name);
-      }
+      const importedNames = (refs.imports[sourceFile] ??= []);
+      if (!importedNames.includes(name)) importedNames.push(name);
     }
   }
 }

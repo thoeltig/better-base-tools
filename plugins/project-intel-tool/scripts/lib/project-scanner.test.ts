@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { discoverSubKnowledge, scanProject } from './project-scanner.js';
 import { getOrCreateSummaries, toAbsReal } from './summary-merger.js';
 import { releaseAllLocks } from './lock.js';
-import { FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
+import type { FileSummary} from '../types.js';
+import { KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
 
 let root: string;
 

@@ -1,14 +1,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import {
+import type {
   FileSummary,
   FileRole,
+  SamplingFileSummary,
+  SummariesData,
+  SummariesDataStorage} from '../types.js';
+import {
   KNOWLEDGE_DIRECTORY,
   ROLE_VALUES,
-  SamplingFileSummary,
-  SUMMARIES_FILE,
-  SummariesData,
-  SummariesDataStorage,
+  SUMMARIES_FILE
 } from '../types.js';
 
 export function isSummariesFile(filePath: string): boolean {
@@ -49,7 +50,7 @@ export function getOrCreateSummaries(knowledgeDir: string, projectRoot: string):
       return {
         generated: storage.generated,
         files,
-        subKnowledge: storage.subKnowledge || [],
+        subKnowledge: storage.subKnowledge ?? [],
       };
     } catch (e) {
       console.error(`[summary-merger] Error reading ${SUMMARIES_FILE}, creating new:`, e);
@@ -84,7 +85,7 @@ export function mergeSamplingResults(knowledgeDir: string, results: SamplingFile
   const summaries = getOrCreateSummaries(knowledgeDir, projectRoot);
   for (const result of results) {
     const absPath = toAbsReal(projectRoot, result.path);
-    const { role: existingRole, ...existing } = summaries.files.get(absPath) || {};
+    const { role: existingRole, ...existing } = summaries.files.get(absPath) ?? {};
     const { role: rawRole, ...restResult } = result;
     const validRole = ROLE_VALUES.includes(rawRole as FileRole) ? rawRole as FileRole : undefined;
     const entry: FileSummary = {

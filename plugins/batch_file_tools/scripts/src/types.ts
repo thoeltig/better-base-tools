@@ -43,7 +43,7 @@ export const ReadRequest = z.object({
   })
   .strict()
   .refine(r => r.searchTerm === undefined || r.searchRegex === undefined, {
-    message: "searchTerm and searchRegex are mutually exclusive",
+    error: "searchTerm and searchRegex are mutually exclusive",
   });
 export type ReadRequest = z.infer<typeof ReadRequest>;
 

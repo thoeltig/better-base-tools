@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- **Built with TypeScript 6.0.3 instead of 7.0.2** — typescript-eslint does not support TypeScript 7 yet; build and lint now use the same compiler version (`scripts/package.json`, `scripts/package-lock.json`).
+
 ## [1.6.1] - 2026-12-25
 
 ### Fixed

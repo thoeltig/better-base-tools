@@ -1,5 +1,5 @@
 import { describe, it } from "node:test";
-import { expect } from "./helpers/expect.js";
+import { defined, expect } from "./helpers/expect.js";
 import {
   buildNearestAnchor,
   findNearestLine,
@@ -64,40 +64,40 @@ describe("buildNearestAnchor", () => {
     const content = "alpha\n\nbeta\n\ngamma\n";
     const anchor = buildNearestAnchor(content, 3); // center on 'beta'
     expect(anchor).toBeDefined();
-    expect(anchor!.startLine).toBe(1);
-    expect(anchor!.endLine).toBe(5);
-    expect(anchor!.content).toBe("alpha\n\nbeta\n\ngamma\n");
+    expect(defined(anchor).startLine).toBe(1);
+    expect(defined(anchor).endLine).toBe(5);
+    expect(defined(anchor).content).toBe("alpha\n\nbeta\n\ngamma\n");
   });
 
   it("skips whitespace-only lines when walking outward", () => {
     const content = "real_top\n   \n\t\nTARGET\n \n  \nreal_bot\n";
     const anchor = buildNearestAnchor(content, 4);
     expect(anchor).toBeDefined();
-    expect(anchor!.startLine).toBe(1);
-    expect(anchor!.endLine).toBe(7);
-    expect(anchor!.content).toBe(content);
+    expect(defined(anchor).startLine).toBe(1);
+    expect(defined(anchor).endLine).toBe(7);
+    expect(defined(anchor).content).toBe(content);
   });
 
   it("near top of file: startLine falls back to nearest line itself", () => {
     const content = "first\nsecond\nthird\n";
     const anchor = buildNearestAnchor(content, 1);
-    expect(anchor!.startLine).toBe(1);
-    expect(anchor!.endLine).toBe(2);
-    expect(anchor!.content).toBe("first\nsecond\n");
+    expect(defined(anchor).startLine).toBe(1);
+    expect(defined(anchor).endLine).toBe(2);
+    expect(defined(anchor).content).toBe("first\nsecond\n");
   });
 
   it("near bottom of file: endLine falls back to nearest line itself", () => {
     const content = "first\nsecond\nthird\n";
     const anchor = buildNearestAnchor(content, 3);
-    expect(anchor!.startLine).toBe(2);
-    expect(anchor!.endLine).toBe(3);
-    expect(anchor!.content).toBe("second\nthird\n");
+    expect(defined(anchor).startLine).toBe(2);
+    expect(defined(anchor).endLine).toBe(3);
+    expect(defined(anchor).content).toBe("second\nthird\n");
   });
 
   it("preserves CRLF endings byte-exactly", () => {
     const content = "a\r\nb\r\nc\r\n";
     const anchor = buildNearestAnchor(content, 2);
-    expect(anchor!.content).toBe("a\r\nb\r\nc\r\n");
+    expect(defined(anchor).content).toBe("a\r\nb\r\nc\r\n");
   });
 
   it("widens once when the minimal window is not unique", () => {
@@ -107,7 +107,7 @@ describe("buildNearestAnchor", () => {
     const anchor = buildNearestAnchor(content, 3); // center on 'alpha' at line 3
     expect(anchor).toBeDefined();
     // After widening, the window should uniquely locate this alpha.
-    const text = anchor!.content;
+    const text = defined(anchor).content;
     expect(content.indexOf(text)).toBeGreaterThanOrEqual(0);
     expect(content.indexOf(text, content.indexOf(text) + 1)).toBe(-1);
   });

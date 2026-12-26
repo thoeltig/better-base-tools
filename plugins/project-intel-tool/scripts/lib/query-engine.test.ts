@@ -1,5 +1,5 @@
 import { describe, it } from 'node:test';
-import { expect } from '../tests/helpers/expect.js';
+import { defined, expect } from '../tests/helpers/expect.js';
 import { calculateConfidence, generateQueryOutput, outputToFluentText } from './query-engine.js';
 import type { ScoredFileSummary } from '../types.js';
 
@@ -14,6 +14,11 @@ function makeScored(overrides: Partial<ScoredFileSummary> & { path: string }): S
     lineCount: 5,
     ...overrides,
   };
+}
+
+/** Output entry typed with the internal fields, to assert that they were stripped. */
+function withInternalFields(entry: unknown): Partial<ScoredFileSummary> {
+  return defined(entry);
 }
 
 // ---------------------------------------------------------------------------
@@ -160,7 +165,7 @@ describe('generateQueryOutput — flat format', () => {
   it('strips internal fields (fileScore, deleted, sizeCharsWhenAnalysed)', () => {
     const items = [makeScored({ path: 'src/a.ts', fileScore: 99 })];
     const output = generateQueryOutput(items, 'flat', 'full');
-    const result = output.results?.[0] as any;
+    const result = withInternalFields(output.results?.[0]);
     expect(result.fileScore).toBeUndefined();
     expect(result.deleted).toBeUndefined();
     expect(result.sizeCharsWhenAnalysed).toBeUndefined();
@@ -171,8 +176,8 @@ describe('generateQueryOutput — flat format', () => {
       makeScored({ path: 'img/a.png', sizeBytes: 40, sizeBytesWhenAnalysed: 10 }),
       makeScored({ path: 'img/b.png', sizeBytes: 50, sizeBytesWhenAnalysed: 10 }),
     ];
-    const flat = generateQueryOutput(items, 'flat', 'full').results?.[0] as any;
-    const grouped = generateQueryOutput(items, 'grouped', 'full').grouped?.[0]?.files[0] as any;
+    const flat = withInternalFields(generateQueryOutput(items, 'flat', 'full').results?.[0]);
+    const grouped = withInternalFields(generateQueryOutput(items, 'grouped', 'full').grouped?.[0]?.files[0]);
     expect(flat.sizeBytesWhenAnalysed).toBeUndefined();
     expect(grouped.sizeBytesWhenAnalysed).toBeUndefined();
     expect(flat.sizeBytes).toBe(40);
@@ -181,7 +186,7 @@ describe('generateQueryOutput — flat format', () => {
   it('structure verbosity omits summary and technologies', () => {
     const items = [makeScored({ path: 'src/a.ts', summary: 'test', technologies: ['ts'] })];
     const output = generateQueryOutput(items, 'flat', 'structure');
-    const result = output.results?.[0] as any;
+    const result = withInternalFields(output.results?.[0]);
     expect(result.summary).toBeUndefined();
     expect(result.technologies).toBeUndefined();
   });
@@ -189,7 +194,7 @@ describe('generateQueryOutput — flat format', () => {
   it('semantic verbosity omits imports, exports, lineCount, sizeChars', () => {
     const items = [makeScored({ path: 'src/a.ts', imports: { 'zod': ['z'] }, exports: ['foo'], lineCount: 10, sizeChars: 200 })];
     const output = generateQueryOutput(items, 'flat', 'semantic');
-    const result = output.results?.[0] as any;
+    const result = withInternalFields(output.results?.[0]);
     expect(result.imports).toBeUndefined();
     expect(result.exports).toBeUndefined();
     expect(result.lineCount).toBeUndefined();

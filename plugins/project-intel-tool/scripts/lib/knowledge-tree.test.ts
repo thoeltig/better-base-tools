@@ -1,5 +1,5 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
-import { expect } from '../tests/helpers/expect.js';
+import { defined, expect } from '../tests/helpers/expect.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -11,7 +11,7 @@ import { getOrCreateSummaries, toAbsReal } from './summary-merger.js';
 import { acquireLock, releaseAllLocks, releaseLock } from './lock.js';
 import { execSync } from 'child_process';
 import { KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
-import type { SubKnowledgeRef } from '../types.js';
+import type { SubKnowledgeRef, SummariesDataStorage } from '../types.js';
 
 let root: string;
 let originalCeiling: string | undefined;
@@ -66,9 +66,9 @@ describe('scanKnowledgeTree', () => {
   it('scans only the sub base when the scope is inside a sub-project', async () => {
     makeTree();
     const scanned = await scanKnowledgeTree(path.join(root, 'sub'), kdirOf(root));
-    expect(scanned[0]!.result.filesToScan).toEqual([]);
-    expect(scanned[1]!.result.filesToScan).toEqual(['b.ts']);
-    expect(scanned[2]!.result.filesToScan).toEqual(['c.ts']);
+    expect(defined(scanned[0]).result.filesToScan).toEqual([]);
+    expect(defined(scanned[1]).result.filesToScan).toEqual(['b.ts']);
+    expect(defined(scanned[2]).result.filesToScan).toEqual(['c.ts']);
   });
 
   it('scans nothing of the sub base when the scope is a plain folder beside it', async () => {
@@ -76,7 +76,7 @@ describe('scanKnowledgeTree', () => {
     makeFile(path.join(root, 'plain', 'p.ts'));
     const scanned = await scanKnowledgeTree(path.join(root, 'plain'), kdirOf(root));
     expect(scanned).toHaveLength(1);
-    expect(scanned[0]!.result.filesToScan).toEqual(['plain/p.ts']);
+    expect(defined(scanned[0]).result.filesToScan).toEqual(['plain/p.ts']);
   });
 
   it('skips a ref whose summaries file is missing', async () => {
@@ -84,7 +84,7 @@ describe('scanKnowledgeTree', () => {
     makeFile(path.join(root, 'gone', 'g.ts'));
     const scanned = await scanKnowledgeTree(root, kdirOf(root));
     expect(scanned).toHaveLength(1);
-    expect(scanned[0]!.result.filesToScan).toEqual(['gone/g.ts']);
+    expect(defined(scanned[0]).result.filesToScan).toEqual(['gone/g.ts']);
   });
 
   it('routes a scope inside a sub-project the root does not reference yet to that sub base', async () => {
@@ -165,7 +165,7 @@ describe('mergeRoutedResults', () => {
     expect(rootFiles.get(toAbsReal(root, 'a.ts'))?.summary).toBe('A');
     expect(rootFiles.has(toAbsReal(root, 'sub/b.ts'))).toBe(false);
     expect(subFiles.get(toAbsReal(subRoot, 'b.ts'))?.summary).toBe('B');
-    const stored = JSON.parse(fs.readFileSync(path.join(kdirOf(subRoot), SUMMARIES_FILE), 'utf-8'));
+    const stored = JSON.parse(fs.readFileSync(path.join(kdirOf(subRoot), SUMMARIES_FILE), 'utf-8')) as SummariesDataStorage;
     expect(Object.keys(stored.files)).toEqual(['b.ts']);
     expect(fs.existsSync(path.join(kdirOf(subRoot), 'summaries.lock'))).toBe(false);
   });

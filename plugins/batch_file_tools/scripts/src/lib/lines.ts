@@ -1,3 +1,5 @@
+import { itemAt } from "./arrays.js";
+
 /**
  * Byte-exact line splitting preserving \r\n vs \n.
  *
@@ -46,10 +48,10 @@ export function joinLines(
   endings: readonly string[],
 ): string {
   let out = "";
-  for (let i = 0; i < lines.length; i++) {
-    out += lines[i];
+  lines.forEach((line, i) => {
+    out += line;
     out += endings[i] ?? "";
-  }
+  });
   return out;
 }
 
@@ -91,8 +93,8 @@ export function findAllNormalized(content: string, needle: string): NormalizedMa
     const lfHit = lfContent.indexOf(lfNeedle, from);
     if (lfHit === -1) break;
     out.push({
-      start: lfToOrig[lfHit]!,
-      end: lfToOrig[lfHit + lfNeedle.length]!,
+      start: itemAt(lfToOrig, lfHit),
+      end: itemAt(lfToOrig, lfHit + lfNeedle.length),
     });
     from = lfHit + lfNeedle.length;
   }

@@ -3,7 +3,7 @@ import { classifyFile, SNIFF_BYTES } from "./filetype.js";
 import type { FileType, NonTextFileType } from "./filetype.js";
 import { basename, dirname, isAbsolute, relative, resolve, join, sep } from "node:path";
 import { homedir } from "node:os";
-import { Reason } from "../types.js";
+import type { Reason } from "../types.js";
 import { fileURLToPath } from "node:url";
 import type { Root, LoggingLevel } from "@modelcontextprotocol/sdk/types.js";
 import { looksLikeGlob } from "./glob.js";
@@ -258,5 +258,5 @@ function mapFsError(err: unknown): ReadFileError {
   if (e.code === "EACCES" || e.code === "EPERM" || e.code === DANGLING_LINK) {
     return { ok: false, reason: "not_authorized", message: "" };
   }
-  return { ok: false, reason: "io_error", message: e.message ?? String(err) };
+  return { ok: false, reason: "io_error", message: err instanceof Error ? err.message : String(err) };
 }

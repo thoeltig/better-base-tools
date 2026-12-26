@@ -15,14 +15,14 @@ function isLockStale(lock: { pid: number; startedAt: string }): boolean {
   try {
     process.kill(lock.pid, 0);
     return Date.now() - new Date(lock.startedAt).getTime() > LOCK_MAX_AGE_MS;
-  } catch (err: any) {
-    return err.code !== 'EPERM'; // ESRCH = dead; EPERM = alive, no permission
+  } catch (err: unknown) {
+    return (err as NodeJS.ErrnoException).code !== 'EPERM'; // ESRCH = dead; EPERM = alive, no permission
   }
 }
 
 function isLockFileStale(lockPath: string): boolean {
   try {
-    return isLockStale(JSON.parse(readFileSync(lockPath, 'utf-8')));
+    return isLockStale(JSON.parse(readFileSync(lockPath, 'utf-8')) as { pid: number; startedAt: string });
   } catch {
     try { return Date.now() - statSync(lockPath).mtimeMs > CORRUPT_LOCK_GRACE_MS; }
     catch { return true; }

@@ -81,8 +81,9 @@ function deduplicateEntries(entries: PlanEntry[], fileCache: FileCache): PlanEnt
       result.push(entry);
       continue;
     }
-    if (!byPath.has(entry.req.path)) byPath.set(entry.req.path, []);
-    byPath.get(entry.req.path)!.push(entry);
+    const samePath = byPath.get(entry.req.path);
+    if (samePath) samePath.push(entry);
+    else byPath.set(entry.req.path, [entry]);
   }
 
   for (const [path, pathEntries] of byPath) {
@@ -100,12 +101,14 @@ function deduplicateNonTextPath(path: string, entries: OkEntry[]): PlanEntry[] {
   const result: PlanEntry[] = [];
   const reads = entries.filter(e => searchKey(e.req) === undefined);
   const searches = entries.filter(e => searchKey(e.req) !== undefined);
-  if (reads.length > 0) {
-    result.push({ kind: "ok", req: { path, mode: reads[0]!.req.mode }, order: reads[0]!.order });
+  const [firstRead] = reads;
+  if (firstRead) {
+    result.push({ kind: "ok", req: { path, mode: firstRead.req.mode }, order: firstRead.order });
   }
-  if (searches.length > 0) {
+  const [firstSearch] = searches;
+  if (firstSearch) {
     const fromGlob = searches.every(e => e.fromGlob === true);
-    result.push({ kind: "ok", req: { path, mode: searches[0]!.req.mode }, searches: searches.map(e => e.req), fromGlob, order: searches[0]!.order });
+    result.push({ kind: "ok", req: { path, mode: firstSearch.req.mode }, searches: searches.map(e => e.req), fromGlob, order: firstSearch.order });
   }
   return result;
 }
@@ -116,25 +119,26 @@ function deduplicatePath(path: string, entries: OkEntry[]): PlanEntry[] {
   // search: bundle every search on this file into one result; any verbatim search makes it verbatim.
   // A search requested twice is kept once, with the larger count.
   const searchEntries = entries.filter(e => searchKey(e.req) !== undefined);
-  if (searchEntries.length > 0) {
+  const [firstSearch] = searchEntries;
+  if (firstSearch) {
     const mode: ReadMode = searchEntries.some(e => e.req.mode === "verbatim") ? "verbatim" : "compact";
     const searches = new Map<string, ReadRequest>();
     for (const { req } of searchEntries) {
-      const key = searchKey(req)!;
+      const key = searchKey(req);
+      if (key === undefined) continue;
       const existing = searches.get(key);
       if (!existing || (req.count ?? 0) > (existing.count ?? 0)) searches.set(key, req);
     }
-    result.push({ kind: "ok", req: { path, mode }, searches: [...searches.values()], order: searchEntries[0]!.order });
+    result.push({ kind: "ok", req: { path, mode }, searches: [...searches.values()], order: firstSearch.order });
   }
 
   // range/full: coalesce mode, merge overlapping ranges
   const rangeEntries = entries.filter(e => searchKey(e.req) === undefined);
   if (rangeEntries.length === 0) return result;
 
-  const modes = new Set(rangeEntries.map(e => e.req.mode));
-  const coalescedMode: ReadMode = modes.size === 1 ? [...modes][0]! : "verbatim";
+  const coalescedMode: ReadMode = rangeEntries.every(e => e.req.mode === "compact") ? "compact" : "verbatim";
 
-  type RangeEntry = { start: number; end: number; sources: number; order: number; originalReq: ReadRequest | undefined };
+  interface RangeEntry { start: number; end: number; sources: number; order: number; originalReq: ReadRequest | undefined }
   const ranges: RangeEntry[] = rangeEntries.map(({ req, order }) => ({
     start: req.offset ?? 1,
     end: req.count !== undefined ? (req.offset ?? 1) + req.count - 1 : Infinity,

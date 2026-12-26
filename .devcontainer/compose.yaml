@@ -1,0 +1,29 @@
+# No fixed project name: VS Code picks its container by project name and would attach to one of another clone
+services:
+  dev:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    command: sleep infinity
+    init: true
+    user: node
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    environment:
+      # An empty value resets every credential helper configured before it, including one added by VS Code
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: credential.helper
+      GIT_CONFIG_VALUE_0: ""
+      GIT_TERMINAL_PROMPT: "0"
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    volumes:
+      # Only what the tools need. Mounting the repo root and hiding .git does not work on Windows and macOS:
+      # the file system ignores case, so .GIT still reaches the real folder
+      - ../plugins:/workspace/plugins
+      - ../package.json:/workspace/package.json:ro
+      - ../eslint.config.mjs:/workspace/eslint.config.mjs:ro
+      # Anonymous volumes: filled from the image, so host and container keep separate dependencies
+      - /workspace/plugins/batch_file_tools/scripts/node_modules
+      - /workspace/plugins/project-intel-tool/scripts/node_modules

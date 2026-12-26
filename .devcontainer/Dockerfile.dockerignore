@@ -1,0 +1,7 @@
+**
+!package.json
+!package-lock.json
+!.npmrc
+!plugins/*/scripts/package.json
+!plugins/*/scripts/package-lock.json
+!plugins/*/scripts/.npmrc

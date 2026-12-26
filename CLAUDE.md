@@ -26,17 +26,26 @@ Claude Code plugin marketplace with two plugins, each an MCP server plus hooks i
 | `plugins/batch_file_tools/scripts/src/` | server source: `tools/` per tool, `lib/` shared logic | changing batch_read/batch_edit |
 | `plugins/batch_file_tools/scripts/tests/` | tests and `helpers/expect.ts` | testing batch_file_tools |
 | `plugins/project-intel-tool/scripts/` | `index.ts` server, hook entry scripts, `lib/` logic with colocated `*.test.ts` | changing project-intel |
+| `eslint.config.mjs`, root `package.json` | lint rules, lint dependencies | changing lint rules |
+| `.devcontainer/` | dev container: image, isolation settings, VS Code settings | changing the development environment |
 | `plugins/project-intel-tool/agents/` | `explorer` and `project-intel-analyst` agent definitions | changing agent behaviour |
 
 ## Commands
-Run from the repo root; replace `<plugin>` with `batch_file_tools` or `project-intel-tool`.
+Run from the repo root; replace `<plugin>` with `batch_file_tools` or `project-intel-tool`. Prefer the dev container: it runs package code without network or credentials and sees only `plugins/`, `package.json` and `eslint.config.mjs`. Prefix the command with:
 
-| Task | Command |
-|---|---|
-| install | `npm --prefix plugins/<plugin>/scripts ci` |
-| build | `npm --prefix plugins/<plugin>/scripts run build` |
-| test | `npm --prefix plugins/<plugin>/scripts test` |
-| typecheck | `npm --prefix plugins/<plugin>/scripts run typecheck` |
+`docker compose -p better-base-tools -f .devcontainer/compose.yaml run --rm -T --build dev`
+
+Package code can still change everything in `plugins/`, including `dist` and `hooks` that run on the host: review `git status` and the diff before using them there. On native Linux, create both `plugins/<plugin>/scripts/node_modules` folders first and add `--user "$(id -u):$(id -g)" -e HOME=/tmp` before `dev`.
+
+| Task | Command | Where |
+|---|---|---|
+| lint | `npm run lint` | container only |
+| build | `npm --prefix plugins/<plugin>/scripts run build` | container |
+| test | `npm --prefix plugins/<plugin>/scripts test` | container; also on Windows before a release or after changing path code |
+| typecheck | `npm --prefix plugins/<plugin>/scripts run typecheck` | container |
+| install | `npm --prefix plugins/<plugin>/scripts ci --ignore-scripts` | host only, for Windows tests and live testing; the container installs during its image build |
+| add or update a package | `docker run --rm -v "<absolute package folder>:/w" -w /w node:24.22.3-trixie-slim npm install --package-lock-only --ignore-scripts --save-exact <package>@<version>` | host; add `--save-dev` for development packages. The next `--build` installs it, VS Code needs "Rebuild Container". Git Bash needs `MSYS_NO_PATHCONV=1` |
+| git | commit, push, tag | host only |
 
 ## Workflow
 | Before | Invoke | Why |
@@ -51,5 +60,6 @@ Run from the repo root; replace `<plugin>` with `batch_file_tools` or `project-i
 - Commits: `type(batch-tools|project-intel): Capitalized summary`, one plugin per commit. Release: a final `docs(<scope>): Update changeLog and version to X.Y.Z` bumps `.claude-plugin/plugin.json`, `scripts/package.json`, both version fields at the top of `scripts/package-lock.json`, and the CHANGELOG heading plus compare links. Tags: `BatchFileTools_vX.Y.Z`, `ProjectIntelTools_vX.Y.Z`. The marketplace version is not bumped for plugin releases.
 - CHANGELOG: Keep a Changelog; sections in order Added, Changed, Deprecated, Removed, Fixed, Security; entries `- **Lead** — detail` ending with the touched files in parentheses; new entries go under `[Unreleased]`.
 - Primary platform is Windows. Path code must handle 8.3 short names, junctions, drive letters, backslashes and CRLF. Platform-only tests skip via `process.platform` (`plugins/batch_file_tools/scripts/tests/auth.test.ts:347`).
+- Lint: `npm run lint` must pass. Keep `typescript` at the same 6.x version in the root and both plugin `package.json` files until typescript-eslint supports 7. The root `package.json` must not set `"type": "module"`: `plugins/*/hooks/*.js` are CommonJS.
 - Tests use `node:test` with the local `tests/helpers/expect.ts`; no vitest or jest.
 - `scripts/.npmrc` disables install scripts and git deps, holds back releases younger than 7 days and enforces `engines` (Node >= 22.24.0). Install with `npm ci`; never relax these settings to make an install pass.

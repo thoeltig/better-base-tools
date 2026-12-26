@@ -3,17 +3,20 @@ import { existsSync } from 'fs';
 import { basename, dirname, extname, relative, resolve } from 'path';
 import { getOrCreateSummaries } from './summary-merger.js';
 import { inScope, normalizePathTerm } from './query-keywords.js';
-import { 
+import type { 
   FileRole,
+  FileSummary,
   FluentFile,
   FluentOutput,
-  FORMAT_GROUPED,
   FormatType,
   GroupedScoredFileSummary,
   HierarchicalGrouping,
   ScoredFileSummary,
   SubKnowledgeRef,
   VerbosityType
+} from "../types.js";
+import {
+  FORMAT_GROUPED
 } from "../types.js";
 
 export function query(knowledgeDir: string, keywords: string[], scope: string | undefined, maxResults: number, role: FileRole | undefined, subKnowledgeOverride?: SubKnowledgeRef[]): ScoredFileSummary[] {
@@ -91,10 +94,7 @@ function groupScoredFiles(limited: ScoredFileSummary[]) : HierarchicalGrouping[]
   const grouped: Record<string, HierarchicalGrouping> = {};
   limited.forEach(item => {
     const folderPath = dirname(item.path).replace(/\\/g, '/') || '.';
-    if (!grouped[folderPath]) {
-      grouped[folderPath] = { folderPath, folderScore: 0, files: [] };
-    }
-    const group = grouped[folderPath]!;
+    const group = (grouped[folderPath] ??= { folderPath, folderScore: 0, files: [] });
     group.folderScore += item.fileScore;
     if (item.technologies?.length) {
       const set = new Set(group.technologies ?? []);
@@ -122,9 +122,12 @@ function renderImports(imports: Record<string, string[]> | undefined): string | 
     .join(' | ') || null;
 }
 
+function technologiesLabel(technologies: string[] | undefined, verbosity: VerbosityType): string {
+  return verbosity !== 'structure' && technologies?.length ? ` | ${technologies.join(', ')}` : '';
+}
+
 function fileEntryToFluent(name: string, file: FluentFile, includeTech: boolean, verbosity: VerbosityType = 'full'): string {
-  const showTech = verbosity !== 'structure' && includeTech && (file.technologies?.length ?? 0) > 0;
-  const techStr = showTech ? ` | ${file.technologies!.join(', ')}` : '';
+  const techStr = includeTech ? technologiesLabel(file.technologies, verbosity) : '';
   const size = file.sizeBytes !== undefined ? ` (Bytes: ${file.sizeBytes})`
     : file.lineCount !== undefined ? ` (Lines: ${file.lineCount}, Chars: ${file.sizeChars})` : '';
   const meta = `<!-- ${name}${size}${file.role ? ` [${file.role}]` : ''}${techStr} -->`;
@@ -143,9 +146,7 @@ function fileEntryToFluent(name: string, file: FluentFile, includeTech: boolean,
 export function outputToFluentText(output: FluentOutput, verbosity: VerbosityType = 'full'): string {
   if (output.grouped) {
     return output.grouped.map(group => {
-      const showTech = verbosity !== 'structure' && (group.technologies?.length ?? 0) > 0;
-      const techStr = showTech ? ` | ${group.technologies!.join(', ')}` : '';
-      const header = `<!-- ${group.folderPath}${techStr} -->`;
+      const header = `<!-- ${group.folderPath}${technologiesLabel(group.technologies, verbosity)} -->`;
       const files = group.files.map(f => fileEntryToFluent(f.fileName, f, false, verbosity)).join('\n\n');
       return `${header}\n${files}`;
     }).join('\n\n');
@@ -177,26 +178,29 @@ function sizeRatio(baseline: number | undefined, current: number | undefined): n
   return max === 0 ? 1 : Math.min(baseline, current) / max;
 }
 
+/** A stored role is not validated on load, so any string can occur. */
+type ScorableSummary = Omit<FileSummary, 'role'> & { role?: string };
+
 /** pathKeywords holds the normalizePathTerm form of each keyword (same index) and is used for path scoring only. */
-export function calculateConfidence(keywords: string[], itemPath: string, summary: any, pathKeywords: string[] = keywords): number {
+export function calculateConfidence(keywords: string[], itemPath: string, summary: ScorableSummary, pathKeywords: string[] = keywords): number {
   let score = 0;
   const pathLower = itemPath.toLowerCase();
-  const sumLower = (summary.summary || '').toLowerCase();
+  const sumLower = (summary.summary ?? '').toLowerCase();
   const semanticWeight = summary.sizeBytes !== undefined && summary.sizeBytesWhenAnalysed !== undefined
     ? sizeRatio(summary.sizeBytesWhenAnalysed, summary.sizeBytes)
     : sizeRatio(summary.sizeCharsWhenAnalysed, summary.sizeChars);
   keywords.forEach((k, i) => {
     if (sumLower.includes(k)) score += 6 * semanticWeight;
-    if (summary.searchTags?.some((t: string) => t.toLowerCase().includes(k))) score += 3 * semanticWeight;
-    if (summary.exports?.some((e: string) => e.toLowerCase().includes(k))) score += 4;
+    if (summary.searchTags?.some(t => t.toLowerCase().includes(k))) score += 3 * semanticWeight;
+    if (summary.exports?.some(e => e.toLowerCase().includes(k))) score += 4;
     if (summary.imports) {
-      if (Object.keys(summary.imports).some((src: string) => src.toLowerCase().includes(k))) score += 4;
-      const names = (Object.values(summary.imports) as string[][]).flat();
-      if (names.some((name: string) => name.toLowerCase().includes(k))) score += 3;
+      if (Object.keys(summary.imports).some(src => src.toLowerCase().includes(k))) score += 4;
+      const names = Object.values(summary.imports).flat();
+      if (names.some(name => name.toLowerCase().includes(k))) score += 3;
     }
-    if (summary.refs?.some((r: string) => r.toLowerCase().includes(k))) score += 3;
+    if (summary.refs?.some(r => r.toLowerCase().includes(k))) score += 3;
     score += pathMatchScore(pathKeywords[i] ?? k, pathLower);
-    if (summary.technologies?.some((t: string) => t.toLowerCase().includes(k))) score += 2 * semanticWeight;
+    if (summary.technologies?.some(t => t.toLowerCase().includes(k))) score += 2 * semanticWeight;
     if (summary.role?.toLowerCase().includes(k)) score += 2 * semanticWeight;
   });
   return score;

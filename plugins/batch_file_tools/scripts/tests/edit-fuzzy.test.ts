@@ -2,7 +2,7 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, before, after, beforeEach } from "node:test";
-import { expect } from "./helpers/expect.js";
+import { defined, expect } from "./helpers/expect.js";
 import { handleBatchEdit } from "../src/tools/edit.js";
 import type { EditOp } from "../src/types.js";
 
@@ -41,7 +41,7 @@ describe("replace — whitespace-tolerant anchor matching", () => {
     const out = await runEdit(p, [
       { type: "replace", old: "function foo() {\n  return 1;\n}", new: "function foo() {\n  return 2;\n}" },
     ]);
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("function foo() {\n  return 2;\n}\n");
   });
 
@@ -50,7 +50,7 @@ describe("replace — whitespace-tolerant anchor matching", () => {
     const out = await runEdit(p, [
       { type: "replace", old: "function foo() {\n  return 1;\n}", new: "function foo() {\n  return 2;\n}" },
     ]);
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("function foo() {\n  return 2;\n}\n");
   });
 
@@ -59,7 +59,7 @@ describe("replace — whitespace-tolerant anchor matching", () => {
     const out = await runEdit(p, [
       { type: "replace", old: "function foo() {\n  return 1;\n}", new: "function foo() {\n  return 2;\n}" },
     ]);
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("function foo() {\n  return 2;\n}\n");
   });
 
@@ -68,7 +68,7 @@ describe("replace — whitespace-tolerant anchor matching", () => {
     const out = await runEdit(p, [
       { type: "replace", old: "function bar() {\n  return 1;\n}", new: "x" },
     ]);
-    const op = out.results[0]!.ops[0]!;
+    const op = defined(defined(out.results[0]).ops[0]);
     expect(op.status).toBe("error");
     expect(op.reason).toBe("not_found");
     expect(await readText(p)).toBe("function foo() {\n    return 1;\n}\n");
@@ -83,7 +83,7 @@ describe("replace — whitespace-tolerant anchor matching", () => {
         new: "class Foo {\n  bar() {\n    return 2;\n  }\n}",
       },
     ]);
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
   });
 
   it("a single-line anchor inside an indented line edits it without reformatting it", async () => {
@@ -94,7 +94,7 @@ describe("replace — whitespace-tolerant anchor matching", () => {
     const out = await runEdit(p, [
       { type: "replace", old: "  doSomething();", new: "  doSomethingElse();" },
     ]);
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("if (x) {\n    doSomethingElse();\n}\n"); // 4-space preserved
   });
 });
@@ -107,7 +107,7 @@ describe("replace_all — whitespace-tolerant anchor matching", () => {
     const out = await runEdit(p, [
       { type: "replace_all", old: "  x();", new: "  y();" },
     ]);
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("if (a) {\n    y();\n}\nif (b) {\n    y();\n}\n"); // 4-space preserved
   });
 
@@ -116,7 +116,7 @@ describe("replace_all — whitespace-tolerant anchor matching", () => {
     const out = await runEdit(p, [
       { type: "replace_all", old: "  x();", new: "  y();" },
     ]);
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readText(p)).toBe("if (a) {\n  y();\n}\nif (b) {\n  y();\n}\n");
   });
 });

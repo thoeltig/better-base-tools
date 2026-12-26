@@ -1,0 +1,32 @@
+{
+  "name": "better-base-tools",
+  "dockerComposeFile": "compose.yaml",
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "node",
+  // VS Code always opens sockets to the host in /tmp (Git credentials, SSH agent, X11); clearing the variables only
+  // stops programs from finding them by default. Run package code with `docker compose run` (CLAUDE.md, Commands).
+  // The repo cannot set these; add them to your user settings:
+  // "dev.containers.cacheVolume": false, "dev.containers.mountWaylandSocket": false, "dev.containers.forwardWSLServices": false
+  "remoteEnv": {
+    "SSH_AUTH_SOCK": "",
+    "DISPLAY": "",
+    "WAYLAND_DISPLAY": ""
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        // Both names are needed: the extension ignores `false` when only one is set
+        "dev.containers.copyGitConfig": false,
+        "remote.containers.copyGitConfig": false,
+        "dev.containers.gitCredentialHelperConfigLocation": "none",
+        "dev.containers.dockerCredentialHelper": false,
+        "dev.containers.githubCLILoginWithToken": false,
+        "git.enabled": false,
+        "github.gitAuthentication": false,
+        "remote.autoForwardPorts": false
+      }
+    }
+  }
+}

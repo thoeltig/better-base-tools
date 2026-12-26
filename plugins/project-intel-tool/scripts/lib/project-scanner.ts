@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
 import { getOrCreateSummaries, writeSummaries, markFilesAsDeleted, isSummariesFile, toAbsReal } from './summary-merger.js';
-import { FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE, SubKnowledgeRef, SummariesData } from '../types.js';
+import type { FileSummary, SubKnowledgeRef, SummariesData } from '../types.js';
+import { KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
 import { buildFileMap } from './file-map.js';
 import type { FileRefs } from './file-map.js';
 import { acquireLockWithWait, releaseLock } from './lock.js';
@@ -41,15 +42,14 @@ function migrateLegacyBinarySizes(summaries: SummariesData, skipAbs: Set<string>
   const candidates = [...summaries.files.entries()]
     .filter(([abs, v]) => !skipAbs.has(abs) && isWithinDir(abs, location) && !v.deleted
       && v.sizeChars === 0 && v.lineCount === 0 && v.sizeBytes === undefined && fs.existsSync(abs))
-    .map(([abs]) => abs);
+    .map(([abs, summary]) => ({ abs, rel: toRelative(abs, projectRoot), summary }));
   if (candidates.length === 0) return false;
-  const relPaths = candidates.map(abs => toRelative(abs, projectRoot));
-  const fileMap = buildFileMap(relPaths, projectRoot);
+  const fileMap = buildFileMap(candidates.map(c => c.rel), projectRoot);
   let migrated = false;
-  candidates.forEach((abs, i) => {
-    const sizeBytes = fileMap.get(relPaths[i]!)?.sizeBytes;
+  candidates.forEach(({ abs, rel, summary }) => {
+    const sizeBytes = fileMap.get(rel)?.sizeBytes;
     if (sizeBytes === undefined) return; // empty or unreadable text file, nothing to migrate
-    const { sizeChars: _sc, lineCount: _lc, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lca, ...rest } = summaries.files.get(abs)!;
+    const { sizeChars: _sc, lineCount: _lc, sizeCharsWhenAnalysed: _sca, lineCountWhenAnalysed: _lca, ...rest } = summary;
     const entry: FileSummary = { ...rest, sizeBytes };
     if (rest.summary) entry.sizeBytesWhenAnalysed = sizeBytes;
     summaries.files.set(abs, entry);
@@ -169,7 +169,7 @@ function getFilesFromGit(location: string, summaries: SummariesData, projectRoot
     let currentDate: Date | null = null;
     for (const line of output.trim().split('\n')) {
       if (!line) continue;
-      if (line.match(/^\d{4}-\d{2}-\d{2}/)) {
+      if (/^\d{4}-\d{2}-\d{2}/.exec(line)) {
         currentDate = new Date(line);
       } else if (currentDate) {
         const absPath = toAbsReal(projectRoot, path.resolve(gitRoot, line));
@@ -216,7 +216,7 @@ function scanDirRecursive(
         if (!rules.isExcluded(fullPath) && !rules.isExcluded(realPath)) filePaths.set(realPath, stat.mtime);
       }
     }
-  } catch {}
+  } catch { /* unreadable or just deleted, keep the files found so far */ }
 }
 
 /** Files below a folder, or the file itself when the scan target is a single included file. */
@@ -463,7 +463,8 @@ function scanProjectUnlocked(location: string, knowledgeDir: string): ScanResult
   const unanalyzedFilesCount = unanalyzedAbs.filter(abs => !changedSet.has(abs)).length;
   const uniqueAbs = [...new Set([...files.new, ...files.modified, ...unanalyzedAbs])].filter(f => !isSummariesFile(f));
   const changedFilesCount = uniqueAbs.filter(abs => changedSet.has(abs)).length;
-  const unique = uniqueAbs.map(abs => toRelative(abs, projectRoot));
+  const uniqueFiles = uniqueAbs.map(absPath => ({ absPath, relPath: toRelative(absPath, projectRoot) }));
+  const unique = uniqueFiles.map(f => f.relPath);
   const migratedBinaries = migrateLegacyBinarySizes(summaries, new Set(uniqueAbs), resolvedLocation, projectRoot);
 
   if (unique.length > 0) {
@@ -474,9 +475,7 @@ function scanProjectUnlocked(location: string, knowledgeDir: string): ScanResult
     ])];
     const summariesRelPath = toRelative(toAbsReal(knowledgeDir, SUMMARIES_FILE), projectRoot);
     const fileMap = buildFileMap(unique, projectRoot, allProjectFiles);
-    for (let i = 0; i < unique.length; i++) {
-      const relPath = unique[i]!;
-      const absPath = uniqueAbs[i]!;
+    for (const { absPath, relPath } of uniqueFiles) {
       const fm: FileRefs = fileMap.get(relPath) ?? { imports: {}, exports: [], refs: [] };
       const existing = summaries.files.get(absPath) ?? {};
       const fileEntry = withCurrentStructure(existing, fm, fm.refs.filter(r => r !== summariesRelPath));
@@ -492,11 +491,11 @@ function scanProjectUnlocked(location: string, knowledgeDir: string): ScanResult
     writeSummaries(knowledgeDir, summaries, projectRoot);
   }
 
-  const extCounts = unique.reduce((acc, f) => {
+  const extCounts = unique.reduce<Record<string, number>>((acc, f) => {
     const ext = path.extname(f).toLowerCase() || 'none';
-    acc[ext] = (acc[ext] || 0) + 1;
+    acc[ext] = (acc[ext] ?? 0) + 1;
     return acc;
-  }, {} as Record<string, number>);
+  }, {});
 
   return {
     filesToScan: unique,

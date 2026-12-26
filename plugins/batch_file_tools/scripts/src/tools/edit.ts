@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { BufferLoadError, loadBuffer, writeBuffer } from "../lib/buffer.js";
 import { applyOp, preview, toOpResult } from "../lib/edit-ops.js";
+import { itemAt } from "../lib/arrays.js";
 import { canonicalRequestPath, isAccessible, safeRealpath, sniffFileType } from "../lib/fs.js";
 import { expandToFiles, needsExpansion } from "../lib/glob.js";
 import { joinLines } from "../lib/lines.js";
@@ -192,7 +193,7 @@ async function planEntries(
 // Glob edits skip files without text content instead of failing on each; unreadable files stay so their load error surfaces.
 async function filterTextFiles(paths: readonly string[]): Promise<string[]> {
   const types = await Promise.all(paths.map(sniffFileType));
-  return paths.filter((_, i) => types[i] === undefined || types[i]!.kind === "text");
+  return paths.filter((_, i) => types[i] === undefined || types[i].kind === "text");
 }
 
 function isGlobAllowedOp(op: EditOp): boolean {
@@ -328,7 +329,7 @@ function buildWriteErrorResult(file: EditFile, opResults: OpResult[], err: unkno
       index: r.index,
       status: "error",
       reason: "io_error",
-      type: file.ops[i]!.type,
+      type: itemAt(file.ops, i).type,
       hint: { next_action: `write failed: ${message}` },
     })),
     totalOps: file.ops.length,
@@ -410,10 +411,8 @@ function detectPhase1Overlaps(
   phase1: readonly IndexedOp[],
 ): Map<number, OverlapFailure> {
   const errors = new Map<number, OverlapFailure>();
-  for (let i = 0; i < phase1.length; i++) {
-    for (let j = i + 1; j < phase1.length; j++) {
-      const a = phase1[i]!;
-      const b = phase1[j]!;
+  for (const [i, a] of phase1.entries()) {
+    for (const b of phase1.slice(i + 1)) {
       if (!overlaps(rangeOf(a.op), rangeOf(b.op))) continue;
       recordOverlap(errors, a, b);
       recordOverlap(errors, b, a);
