@@ -1,0 +1,33 @@
+name: better-base-tools
+
+services:
+  dev:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    command: sleep infinity
+    init: true
+    user: node
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    environment:
+      # An empty value resets every credential helper configured before it, including one added by VS Code
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: credential.helper
+      GIT_CONFIG_VALUE_0: ""
+      GIT_TERMINAL_PROMPT: "0"
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    volumes:
+      - ..:/workspace
+      # Hidden: host tools execute content of these folders (git hooks, container config, Claude Code hooks)
+      - type: tmpfs
+        target: /workspace/.git
+      - type: tmpfs
+        target: /workspace/.devcontainer
+      - type: tmpfs
+        target: /workspace/.claude
+      # Anonymous volumes: filled from the image, so host and container keep separate dependencies
+      - /workspace/plugins/batch_file_tools/scripts/node_modules
+      - /workspace/plugins/project-intel-tool/scripts/node_modules

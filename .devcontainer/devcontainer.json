@@ -1,0 +1,28 @@
+{
+  "name": "better-base-tools",
+  "dockerComposeFile": "compose.yaml",
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "node",
+  "updateRemoteUserUID": true,
+  // Applied after the values VS Code injects, so the forwarded SSH agent and display are not announced to processes
+  "remoteEnv": {
+    "SSH_AUTH_SOCK": "",
+    "DISPLAY": "",
+    "WAYLAND_DISPLAY": ""
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "dev.containers.copyGitConfig": false,
+        "dev.containers.gitCredentialHelperConfigLocation": "none",
+        "dev.containers.dockerCredentialHelper": false,
+        "dev.containers.githubCLILoginWithToken": false,
+        "git.enabled": false,
+        "github.gitAuthentication": false,
+        "remote.autoForwardPorts": false
+      }
+    }
+  }
+}
