@@ -18,7 +18,7 @@ before(() => {
   writeFileSync(join(root, 'logo.png'), PNG);
   writeFileSync(join(root, 'spec.pdf'), '%PDF-1.7\n');
 });
-after(() => rmSync(root, { recursive: true, force: true }));
+after(() => { rmSync(root, { recursive: true, force: true }); });
 
 describe('binary files in scan', () => {
   it('buildFileMap does not parse binaries', () => {

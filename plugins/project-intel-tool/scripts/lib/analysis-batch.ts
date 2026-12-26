@@ -1,5 +1,5 @@
 import { buildSamplingBatches } from "./sampler.js";
-import { FileSummary, SamplingBatch, ScanConfig, SummariesData } from "../types.js";
+import type { FileSummary, SamplingBatch, ScanConfig, SummariesData } from "../types.js";
 import { buildFileMap } from "./file-map.js";
 import { getOrCreateSummaries, toAbsReal } from "./summary-merger.js";
 import type { KnowledgeBase } from "./knowledge-tree.js";

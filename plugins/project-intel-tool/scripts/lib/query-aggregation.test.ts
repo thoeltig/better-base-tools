@@ -4,7 +4,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { query } from './query-engine.js';
-import { KNOWLEDGE_DIRECTORY, SUMMARIES_FILE, SubKnowledgeRef } from '../types.js';
+import type { SubKnowledgeRef } from '../types.js';
+import { KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
 
 // Integration tests for query()'s cross-knowledge-base aggregation. Each knowledge base is
 // written to disk (.knowledge/summaries.json) so query() exercises real reads + recursion.

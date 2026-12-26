@@ -4,18 +4,19 @@ import { readFileClassified } from './file-map.js';
 import type { FileRefs } from './file-map.js';
 import { fileTypeLabel } from './filetype.js';
 import { toAbsReal } from './summary-merger.js';
-import {
+import type {
   SamplingBatch,
   SamplingFileSummary,
   SummariesData,
+  ScanConfig} from '../types.js';
+import {
   SAMPLING_DELAY_MS,
-  ScanConfig,
   DEFAULT_SCAN_CONFIG,
   BATCHES_DIRECTORY,
   ROLE_VALUES,
   AnalysisSubmission,
 } from '../types.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
 
 // Build intra-scan-set dependency graph (excludes already-summarized files)
 function buildDepGraph(files: string[], fileMap: Map<string, FileRefs>): Map<string, Set<string>> {
@@ -115,7 +116,7 @@ export function buildSamplingBatches(
   fileMap: Map<string, FileRefs>,
   summaries: SummariesData,
   config: ScanConfig = DEFAULT_SCAN_CONFIG,
-  projectRoot: string = '.'
+  projectRoot = '.'
 ): SamplingBatch[] {
   const fileSet = new Set(filesToScan);
   const toAbs = (p: string) => toAbsReal(projectRoot, p);
@@ -230,7 +231,7 @@ function compactContent(content: string, ext: string): string {
       .map(line => {
         const trimmed = line.trimEnd();
         if (!trimmed) return null;
-        const indent = (line.match(/^(\s*)/)?.[1] || '').replace(/\t/g, '  ');
+        const indent = ((/^(\s*)/.exec(line))?.[1] || '').replace(/\t/g, '  ');
         return indent + trimmed.trimStart();
       })
       .filter((l): l is string => l !== null)

@@ -164,7 +164,7 @@ describe('scanProject with a knowledge base config', () => {
     makeFile('a.ts');
     makeBase(root, '{ nope');
     const before = fs.readFileSync(path.join(kdir, SUMMARIES_FILE), 'utf8');
-    await assert.rejects(scanProject(root, kdir), (err: unknown) => err instanceof KnowledgeConfigError && /invalid JSON/.test(err.reason));
+    await assert.rejects(scanProject(root, kdir), (err: unknown) => err instanceof KnowledgeConfigError && err.reason.includes('invalid JSON'));
     expect(fs.readFileSync(path.join(kdir, SUMMARIES_FILE), 'utf8')).toBe(before);
     expect(fs.existsSync(path.join(kdir, 'summaries.lock'))).toBe(false);
   });

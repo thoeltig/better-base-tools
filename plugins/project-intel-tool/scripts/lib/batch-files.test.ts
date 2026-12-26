@@ -16,7 +16,7 @@ beforeEach(() => {
   mkdirSync(knowledgeDir);
   writeFileSync(join(root, 'a.ts'), 'export const a = 1;\n');
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
 describe('removeBatchDirectory', () => {
   it('deletes the batch folder with all its files', () => {
@@ -36,8 +36,8 @@ describe('removeBatchDirectory', () => {
   });
 
   it('does nothing when the batch folder or knowledge base is missing', () => {
-    expect(() => removeBatchDirectory(knowledgeDir)).not.toThrow();
-    expect(() => removeBatchDirectory(join(root, 'missing'))).not.toThrow();
+    expect(() => { removeBatchDirectory(knowledgeDir); }).not.toThrow();
+    expect(() => { removeBatchDirectory(join(root, 'missing')); }).not.toThrow();
   });
 
   it('writeBatchFiles recreates the folder after removal', () => {

@@ -76,7 +76,7 @@ describe('releaseLock', () => {
   });
 
   it('does not throw when called with no active lock', () => {
-    expect(() => releaseLock(tmpDir)).not.toThrow();
+    expect(() => { releaseLock(tmpDir); }).not.toThrow();
   });
 
   it('allows re-acquisition after release', () => {
@@ -144,7 +144,7 @@ describe('acquireLockWithWait', () => {
     // Hold the lock for 100ms then release it; acquireLockWithWait should succeed
     const lockPath = path.join(tmpDir, LOCK_FILE);
     fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
-    setTimeout(() => fs.unlinkSync(lockPath), 100);
+    setTimeout(() => { fs.unlinkSync(lockPath); }, 100);
     const result = await acquireLockWithWait(tmpDir, 1000, 60);
     expect(result).toBe(true);
   });

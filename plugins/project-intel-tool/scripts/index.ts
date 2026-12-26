@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { RootsListChangedNotificationSchema, CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import type { LoggingLevel, ServerRequest, ServerNotification } from '@modelcontextprotocol/sdk/types.js';
+import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
+import type { LoggingLevel, ServerRequest, ServerNotification , CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
@@ -14,6 +14,14 @@ import { scanKnowledgeTree, collectKnowledgeBases, combinedFilesToScan, mergeRou
 import type { ScannedBase } from './lib/knowledge-tree.js';
 import { runSampling, writeBatchFiles } from './lib/sampler.js';
 import { removeBatchDirectory } from './lib/batch-files.js';
+import type {
+  SamplingFileSummary,
+  ScanConfig,
+  ScoredFileSummary,
+  SubKnowledgeRef,
+  ToolContentResult,
+  VerbosityType,
+  FluentOutput} from './types.js';
 import {
   ENV_MAX_BATCH_TOKENS,
   ENV_CHARS_PER_TOKEN,
@@ -21,17 +29,10 @@ import {
   KNOWLEDGE_DIRECTORY,
   QUERY_RESULT_MAX,
   SAMPLING_TOKEN_BUDGET,
-  SamplingFileSummary,
-  ScanConfig,
   DEFAULT_SCAN_CONFIG,
   ROLE_VALUES,
-  ScoredFileSummary,
-  SubKnowledgeRef,
-  ToolContentResult,
   VERBOSITY_VALUES,
-  VerbosityType,
   FORMAT_VALUES,
-  FluentOutput,
   AnalysisSubmission,
 } from './types.js';
 import { generateQueryOutput, outputToFluentText, query } from './lib/query-engine.js';
@@ -115,7 +116,7 @@ process.stdin.on('close', () => void shutdown('stdin:close'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 
-function createOutputMessage(msg: string, isError?: boolean | undefined): {
+function createOutputMessage(msg: string, isError?: boolean  ): {
   isError: boolean | undefined;
   content: ToolContentResult[];
 }{
@@ -278,7 +279,7 @@ server.registerTool(
         writeMcpLogLine('warning', `scan — skipped ${skipped}`, 'scan');
       });
       const configWarnings = configWarningsOf(scanned, projectRoot);
-      configWarnings.forEach(w => writeMcpLogLine('warning', `scan — config ${w}`, 'scan'));
+      configWarnings.forEach(w => { writeMcpLogLine('warning', `scan — config ${w}`, 'scan'); });
       const notes = scanNotes(skippedBases, configWarnings);
       const bases = scanned.map(s => s.base);
       const filesToScan = combinedFilesToScan(scanned, projectRoot);
@@ -292,11 +293,11 @@ server.registerTool(
         if (!acquireLock(knowledgeDir)) {
           return createOutputMessage('A scan is already in progress for this project.');
         }
-        const samplerLog = (level: LoggingLevel, msg: string,) => writeMcpLogLine(level, msg, 'sampler');
+        const samplerLog = (level: LoggingLevel, msg: string,) => { writeMcpLogLine(level, msg, 'sampler'); };
         const onProgress = (done: number, total: number, msg: string) => reportProgress(extra, done, total, msg);
         try {
           const batches = prepareAnalysisBatches(filesToScan, bases, projectRoot, scanConfig);
-          const mergeLog = (level: LoggingLevel, msg: string) => writeMcpLogLine(level, msg, 'merge');
+          const mergeLog = (level: LoggingLevel, msg: string) => { writeMcpLogLine(level, msg, 'merge'); };
           await runSampling(
             batches,
             server,
@@ -388,7 +389,7 @@ if (!USE_MCP_SAMPLING) {
 
       try {
         const projectRoot = toAbsReal(path.dirname(knowledgeDir), '.');
-        const log = (level: LoggingLevel, msg: string) => writeMcpLogLine(level, msg, 'submit');
+        const log = (level: LoggingLevel, msg: string) => { writeMcpLogLine(level, msg, 'submit'); };
         const merged = await mergeRoutedResults(args.results as SamplingFileSummary[], projectRoot, collectKnowledgeBases(knowledgeDir), log);
         writeMcpLogLine('info', `submit_analysis — merged ${merged} of ${args.results.length} file(s)`, 'submit');
         return createOutputMessage(`Analysis for ${merged} of ${args.results.length} files submitted successfully`);
@@ -472,7 +473,7 @@ server.registerTool(
           }
         });
       }
-      if (USE_STRUCTURED_CONTENT) queryResult.structuredContent = output as Record<string, unknown>;
+      if (USE_STRUCTURED_CONTENT) queryResult.structuredContent = output;
       return queryResult;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

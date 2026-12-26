@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
 import { getOrCreateSummaries, writeSummaries, markFilesAsDeleted, isSummariesFile, toAbsReal } from './summary-merger.js';
-import { FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE, SubKnowledgeRef, SummariesData } from '../types.js';
+import type { FileSummary, SubKnowledgeRef, SummariesData } from '../types.js';
+import { KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
 import { buildFileMap } from './file-map.js';
 import type { FileRefs } from './file-map.js';
 import { acquireLockWithWait, releaseLock } from './lock.js';
@@ -169,7 +170,7 @@ function getFilesFromGit(location: string, summaries: SummariesData, projectRoot
     let currentDate: Date | null = null;
     for (const line of output.trim().split('\n')) {
       if (!line) continue;
-      if (line.match(/^\d{4}-\d{2}-\d{2}/)) {
+      if (/^\d{4}-\d{2}-\d{2}/.exec(line)) {
         currentDate = new Date(line);
       } else if (currentDate) {
         const absPath = toAbsReal(projectRoot, path.resolve(gitRoot, line));
@@ -492,11 +493,11 @@ function scanProjectUnlocked(location: string, knowledgeDir: string): ScanResult
     writeSummaries(knowledgeDir, summaries, projectRoot);
   }
 
-  const extCounts = unique.reduce((acc, f) => {
+  const extCounts = unique.reduce<Record<string, number>>((acc, f) => {
     const ext = path.extname(f).toLowerCase() || 'none';
     acc[ext] = (acc[ext] || 0) + 1;
     return acc;
-  }, {} as Record<string, number>);
+  }, {});
 
   return {
     filesToScan: unique,

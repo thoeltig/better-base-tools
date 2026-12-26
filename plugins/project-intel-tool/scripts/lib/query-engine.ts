@@ -3,17 +3,19 @@ import { existsSync } from 'fs';
 import { basename, dirname, extname, relative, resolve } from 'path';
 import { getOrCreateSummaries } from './summary-merger.js';
 import { inScope, normalizePathTerm } from './query-keywords.js';
-import { 
+import type { 
   FileRole,
   FluentFile,
   FluentOutput,
-  FORMAT_GROUPED,
   FormatType,
   GroupedScoredFileSummary,
   HierarchicalGrouping,
   ScoredFileSummary,
   SubKnowledgeRef,
   VerbosityType
+} from "../types.js";
+import {
+  FORMAT_GROUPED
 } from "../types.js";
 
 export function query(knowledgeDir: string, keywords: string[], scope: string | undefined, maxResults: number, role: FileRole | undefined, subKnowledgeOverride?: SubKnowledgeRef[]): ScoredFileSummary[] {
@@ -94,7 +96,7 @@ function groupScoredFiles(limited: ScoredFileSummary[]) : HierarchicalGrouping[]
     if (!grouped[folderPath]) {
       grouped[folderPath] = { folderPath, folderScore: 0, files: [] };
     }
-    const group = grouped[folderPath]!;
+    const group = grouped[folderPath];
     group.folderScore += item.fileScore;
     if (item.technologies?.length) {
       const set = new Set(group.technologies ?? []);

@@ -4,15 +4,15 @@ class ArrayContaining {
   constructor(public readonly items: unknown[]) {}
 }
 
-type NotMatcher = {
+interface NotMatcher {
   toBe(expected: unknown): void;
   toEqual(expected: unknown): void;
   toContain(item: unknown): void;
   toBeUndefined(): void;
   toThrow(): void;
-};
+}
 
-type Matcher = {
+interface Matcher {
   toBe(expected: unknown): void;
   toEqual(expected: unknown): void;
   toHaveLength(n: number): void;
@@ -27,7 +27,7 @@ type Matcher = {
   toBeTruthy(): void;
   toMatch(pattern: RegExp): void;
   not: NotMatcher;
-};
+}
 
 type ExpectFn = ((actual: unknown) => Matcher) & {
   arrayContaining(items: unknown[]): ArrayContaining;
@@ -35,14 +35,14 @@ type ExpectFn = ((actual: unknown) => Matcher) & {
 
 function makeExpect(actual: unknown): Matcher {
   const not: NotMatcher = {
-    toBe: (expected) => assert.notStrictEqual(actual, expected),
-    toEqual: (expected) => assert.notDeepStrictEqual(actual, expected),
-    toContain: (item) => assert.ok(!(actual as unknown[]).includes(item as never)),
-    toBeUndefined: () => assert.notStrictEqual(actual, undefined),
-    toThrow: () => assert.doesNotThrow(actual as () => void),
+    toBe: (expected) => { assert.notStrictEqual(actual, expected); },
+    toEqual: (expected) => { assert.notDeepStrictEqual(actual, expected); },
+    toContain: (item) => { assert.ok(!(actual as unknown[]).includes(item)); },
+    toBeUndefined: () => { assert.notStrictEqual(actual, undefined); },
+    toThrow: () => { assert.doesNotThrow(actual as () => void); },
   };
   return {
-    toBe: (expected) => assert.strictEqual(actual, expected),
+    toBe: (expected) => { assert.strictEqual(actual, expected); },
     toEqual: (expected) => {
       if (expected instanceof ArrayContaining) {
         assert.ok(Array.isArray(actual), `Expected array, got ${typeof actual}`);
@@ -53,23 +53,23 @@ function makeExpect(actual: unknown): Matcher {
         assert.deepStrictEqual(actual, expected);
       }
     },
-    toHaveLength: (n) => assert.strictEqual((actual as { length: number }).length, n),
+    toHaveLength: (n) => { assert.strictEqual((actual as { length: number }).length, n); },
     toHaveProperty: (key, value?) => {
       assert.ok(
-        typeof actual === "object" && actual !== null && key in (actual as object),
+        typeof actual === "object" && actual !== null && key in (actual),
         `Expected object to have property "${key}"`
       );
       if (value !== undefined) assert.deepStrictEqual((actual as Record<string, unknown>)[key], value);
     },
-    toBeDefined: () => assert.notStrictEqual(actual, undefined),
-    toBeUndefined: () => assert.strictEqual(actual, undefined),
-    toContain: (item) => assert.ok((actual as unknown[]).includes(item as never)),
-    toBeGreaterThan: (n) => assert.ok((actual as number) > n),
-    toBeLessThan: (n) => assert.ok((actual as number) < n),
-    toBeTruthy: () => assert.ok(actual),
-    toBeLessThanOrEqual: (n) => assert.ok((actual as number) <= n),
-    toBeGreaterThanOrEqual: (n) => assert.ok((actual as number) >= n),
-    toMatch: (pattern) => assert.match(actual as string, pattern),
+    toBeDefined: () => { assert.notStrictEqual(actual, undefined); },
+    toBeUndefined: () => { assert.strictEqual(actual, undefined); },
+    toContain: (item) => { assert.ok((actual as unknown[]).includes(item)); },
+    toBeGreaterThan: (n) => { assert.ok((actual as number) > n); },
+    toBeLessThan: (n) => { assert.ok((actual as number) < n); },
+    toBeTruthy: () => { assert.ok(actual); },
+    toBeLessThanOrEqual: (n) => { assert.ok((actual as number) <= n); },
+    toBeGreaterThanOrEqual: (n) => { assert.ok((actual as number) >= n); },
+    toMatch: (pattern) => { assert.match(actual as string, pattern); },
     not,
   };
 }

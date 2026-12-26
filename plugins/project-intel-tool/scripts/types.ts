@@ -1,21 +1,21 @@
 import { z } from "zod";
 
-export const KNOWLEDGE_DIRECTORY: string = '.knowledge';
-export const BATCHES_DIRECTORY: string = 'batches';
-export const SUMMARIES_FILE: string = 'summaries.json';
-export const SCAN_FILE: string = 'scan.json';
-export const CONFIG_FILE: string = 'config.json';
-export const FORMAT_FLAT: string = 'flat';
-export const FORMAT_GROUPED: string = 'grouped';
+export const KNOWLEDGE_DIRECTORY = '.knowledge';
+export const BATCHES_DIRECTORY = 'batches';
+export const SUMMARIES_FILE = 'summaries.json';
+export const SCAN_FILE = 'scan.json';
+export const CONFIG_FILE = 'config.json';
+export const FORMAT_FLAT = 'flat';
+export const FORMAT_GROUPED = 'grouped';
 export const FORMAT_VALUES = [FORMAT_FLAT, FORMAT_GROUPED] as const;
 export type FormatType = typeof FORMAT_VALUES[number];
 export const VERBOSITY_VALUES = ['full', 'structure', 'semantic'] as const;
 export type VerbosityType = typeof VERBOSITY_VALUES[number];
 export const ROLE_VALUES = ['implementation', 'executable', 'helperScript', 'test', 'configuration', 'build', 'documentation', 'data'] as const;
 export type FileRole = typeof ROLE_VALUES[number];
-export const QUERY_RESULT_MAX: number = 25;
-export const SAMPLING_DELAY_MS: number = 1500;
-export const SAMPLING_TOKEN_BUDGET: number = 75_000;
+export const QUERY_RESULT_MAX = 25;
+export const SAMPLING_DELAY_MS = 1500;
+export const SAMPLING_TOKEN_BUDGET = 75_000;
 export const ENV_MAX_BATCH_TOKENS = 'PROJECT_INTEL_TOOL_MAX_BATCH_TOKENS';
 export const ENV_CHARS_PER_TOKEN = 'PROJECT_INTEL_TOOL_CHARS_PER_TOKEN';
 
@@ -55,7 +55,7 @@ export interface FileSummary {
 
 export interface SummariesDataStorage {
   generated: string;
-  files: { [filePath: string]: FileSummary };
+  files: Record<string, FileSummary>;
   subKnowledge?: SubKnowledgeRef[];
 }
 
@@ -115,7 +115,7 @@ export interface FluentGroup {
   files: FluentFileInGroupedOutput[];
 }
 
-export type FluentOutput = {
+export interface FluentOutput {
   total?: number;
   grouped?: FluentGroup[];
   results?: FluentFileInFlatOutput[];

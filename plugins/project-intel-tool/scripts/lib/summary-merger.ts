@@ -1,14 +1,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import {
+import type {
   FileSummary,
   FileRole,
+  SamplingFileSummary,
+  SummariesData,
+  SummariesDataStorage} from '../types.js';
+import {
   KNOWLEDGE_DIRECTORY,
   ROLE_VALUES,
-  SamplingFileSummary,
-  SUMMARIES_FILE,
-  SummariesData,
-  SummariesDataStorage,
+  SUMMARIES_FILE
 } from '../types.js';
 
 export function isSummariesFile(filePath: string): boolean {

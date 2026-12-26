@@ -98,7 +98,7 @@ function parseImportSpecifiers(specStr: string): string[] {
       .filter(Boolean);
   }
   if (trimmed.startsWith('*')) {
-    const m = trimmed.match(/\*\s+as\s+(\w[\w$]*)/);
+    const m = /\*\s+as\s+(\w[\w$]*)/.exec(trimmed);
     return m ? [m[1]!] : [];
   }
   // default or mixed: "Default" or "Default, { named }"
@@ -115,7 +115,7 @@ function parseImportSpecifiers(specStr: string): string[] {
       if (name) names.push(name);
     });
   } else if (namedPart.startsWith('*')) {
-    const nsm = namedPart.match(/\*\s+as\s+(\w[\w$]*)/);
+    const nsm = /\*\s+as\s+(\w[\w$]*)/.exec(namedPart);
     if (nsm?.[1]) names.push(nsm[1]);
   }
   return names;
@@ -124,7 +124,7 @@ function parseImportSpecifiers(specStr: string): string[] {
 function addImport(imports: Record<string, string[]>, source: string, names: string[]): void {
   if (!imports[source]) imports[source] = [];
   for (const n of names) {
-    if (!imports[source]!.includes(n)) imports[source]!.push(n);
+    if (!imports[source].includes(n)) imports[source].push(n);
   }
 }
 
@@ -366,8 +366,8 @@ export function resolveCSImports(map: Map<string, FileRefs>, csContents: Map<str
 
       if (!isReferenced) continue;
       if (!refs.imports[sourceFile]) refs.imports[sourceFile] = [];
-      if (!refs.imports[sourceFile]!.includes(name)) {
-        refs.imports[sourceFile]!.push(name);
+      if (!refs.imports[sourceFile].includes(name)) {
+        refs.imports[sourceFile].push(name);
       }
     }
   }

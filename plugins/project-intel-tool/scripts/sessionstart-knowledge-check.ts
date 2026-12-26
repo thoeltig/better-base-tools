@@ -4,7 +4,8 @@ import * as path from 'path';
 import { scanProject, findKnowledgeDir, aggregateSubKnowledgeStats } from './lib/project-scanner.js';
 import { scanKnowledgeTree, describeSkippedBase } from './lib/knowledge-tree.js';
 import type { ScanResult } from './lib/project-scanner.js';
-import { HookResponse, KNOWLEDGE_DIRECTORY } from './types.js';
+import type { HookResponse} from './types.js';
+import { KNOWLEDGE_DIRECTORY } from './types.js';
 import { checkReadCapacity, checkRemovedPathEnv } from './lib/config-check.js';
 import { KnowledgeConfigError } from './lib/knowledge-config.js';
 
