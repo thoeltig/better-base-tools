@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- **Summaries stored with backslash paths were lost on Linux and macOS** — a key like `src\sub\file.ts` was read as a single file name there, so its entry never matched the file; backslashes are now converted to `/` on load, as writing already does (`scripts/lib/summary-merger.ts`).
+
 ## [1.9.1] - 2026-12-25
 
 ### Fixed
