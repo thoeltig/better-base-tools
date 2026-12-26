@@ -63,7 +63,7 @@ export function describeSkippedBase(knowledgeDir: string, err: unknown, relative
 export async function scanKnowledgeTree(
   scope: string,
   knowledgeDir: string,
-  onSkip: (knowledgeDir: string, err: unknown) => void = () => {}
+  onSkip?: (knowledgeDir: string, err: unknown) => void
 ): Promise<ScannedBase[]> {
   const resolvedScope = toAbsReal(scope, '.');
   const scanned: ScannedBase[] = [];
@@ -85,7 +85,7 @@ export async function scanKnowledgeTree(
       refs = result.activeSubKnowledge;
     } catch (err: unknown) {
       if (base === rootBase && !(err instanceof KnowledgeConfigError)) throw err;
-      onSkip(base.knowledgeDir, err);
+      onSkip?.(base.knowledgeDir, err);
       if (!(err instanceof KnowledgeConfigError)) continue;
       // Without a usable config the base cannot say which refs it hides, so all stored refs are followed
       refs = getOrCreateSummaries(base.knowledgeDir, base.projectRoot).subKnowledge;
@@ -168,10 +168,10 @@ export async function mergeRoutedResults(
   results: SamplingFileSummary[],
   topProjectRoot: string,
   bases: KnowledgeBase[],
-  log: SamplerLog = () => {}
+  log?: SamplerLog
 ): Promise<number> {
   const { groups, dropped } = groupByOwner(results, topProjectRoot, bases);
-  if (dropped > 0) log('warning', `${dropped} result(s) dropped: file is outside every knowledge base`);
+  if (dropped > 0) log?.('warning', `${dropped} result(s) dropped: file is outside every knowledge base`);
 
   let merged = 0;
   for (const [owner, group] of groups) {

@@ -2,7 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect } from '../tests/helpers/expect.js';
+import { defined, expect } from '../tests/helpers/expect.js';
 import { removeBatchDirectory } from './batch-files.js';
 import { writeBatchFiles } from './sampler.js';
 import { BATCHES_DIRECTORY, SUMMARIES_FILE } from '../types.js';
@@ -46,7 +46,7 @@ describe('removeBatchDirectory', () => {
     removeBatchDirectory(knowledgeDir);
     const files = writeBatchFiles([batch], knowledgeDir, root);
     expect(files).toHaveLength(1);
-    expect(existsSync(files[0]!)).toBe(true);
+    expect(existsSync(defined(files[0]))).toBe(true);
     expect(existsSync(join(knowledgeDir, BATCHES_DIRECTORY, 'batch-1.txt'))).toBe(false);
   });
 });

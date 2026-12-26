@@ -45,7 +45,7 @@ function topoLayers(graph: Map<string, Set<string>>): string[][] {
   while (placed.size < all.length) {
     const layer = all.filter(f => {
       if (placed.has(f)) return false;
-      return [...(graph.get(f) || [])].every(d => placed.has(d));
+      return [...(graph.get(f) ?? [])].every(d => placed.has(d));
     });
     // Guard against circular deps: force remaining files into final layer
     const toAdd = layer.length > 0 ? layer : all.filter(f => !placed.has(f));
@@ -86,7 +86,7 @@ function buildBatch(
 
   const contextFiles = [...contextReferencedBy.entries()].map(([p, refBy]) => ({
     path: p,
-    summary: summaries.files.get(toAbs(p))?.summary || '',
+    summary: summaries.files.get(toAbs(p))?.summary ?? '',
     referencedBy: [...refBy],
   }));
 
@@ -128,8 +128,11 @@ export function buildSamplingBatches(
   const parent = new Map<string, string>();
   for (const f of filesToScan) parent.set(f, f);
   const find = (x: string): string => {
-    if (parent.get(x) !== x) parent.set(x, find(parent.get(x)!));
-    return parent.get(x)!;
+    const next = parent.get(x) ?? x;
+    if (next === x) return x;
+    const root = find(next);
+    parent.set(x, root);
+    return root;
   };
   const union = (x: string, y: string): void => {
     const rx = find(x), ry = find(y);
@@ -159,8 +162,9 @@ export function buildSamplingBatches(
       }
     }
   }
-  for (const files of summarizedDepToFiles.values()) {
-    for (let i = 1; i < files.length; i++) union(files[0]!, files[i]!);
+  for (const [first, ...others] of summarizedDepToFiles.values()) {
+    if (first === undefined) continue;
+    for (const other of others) union(first, other);
   }
 
   // Group into components
@@ -231,7 +235,7 @@ function compactContent(content: string, ext: string): string {
       .map(line => {
         const trimmed = line.trimEnd();
         if (!trimmed) return null;
-        const indent = ((/^(\s*)/.exec(line))?.[1] || '').replace(/\t/g, '  ');
+        const indent = ((/^(\s*)/.exec(line))?.[1] ?? '').replace(/\t/g, '  ');
         return indent + trimmed.trimStart();
       })
       .filter((l): l is string => l !== null)
@@ -301,6 +305,7 @@ ${sections.text.join('\n\n')}${nonTextSection(sections.nonText, canReadFiles)}`;
 }
 
 export type SamplerLog = (level: 'info' | 'warning' | 'error', msg: string) => void;
+const noopLog: SamplerLog = () => undefined;
 export type SamplerProgress = (done: number, total: number, message: string) => Promise<void> | void;
 
 /** Receives the results of one batch; paths are relative to the project root. */
@@ -312,14 +317,16 @@ export async function runSampling(
   submit: SamplingSubmit,
   projectRoot: string,
   signal: AbortSignal,
-  log: SamplerLog = () => {},
+  log: SamplerLog = noopLog,
   onProgress?: SamplerProgress,
   delayMs: number = SAMPLING_DELAY_MS
 ): Promise<void> {
+  // Read through a function: the flag changes during the awaits, but TypeScript keeps the first check's result
+  const isAborted = (): boolean => signal.aborted;
   log('info', `Starting: ${batches.length} batch(es)`);
 
   for (const [i, batch] of batches.entries()) {
-    if (signal.aborted) { log('info', 'Aborted'); return; }
+    if (isAborted()) { log('info', 'Aborted'); return; }
 
     try {
       const prompt = buildPrompt(batch, projectRoot, 'Return only the JSON array. No markdown, no explanation.', log, false);
@@ -344,12 +351,10 @@ export async function runSampling(
         AnalysisSubmission
       );
 
-      if (signal.aborted) { log('info', 'Aborted after response, discarding'); return; }
+      if (isAborted()) { log('info', 'Aborted after response, discarding'); return; }
 
-      if (response?.results) {
-        await submit(response.results as SamplingFileSummary[]);
-        log('info', `Batch ${i + 1} saved: ${response.results.length} file(s)`);
-      }
+      await submit(response.results as SamplingFileSummary[]);
+      log('info', `Batch ${i + 1} saved: ${response.results.length} file(s)`);
     } catch (err) {
       log('error', `Batch ${i + 1} failed: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -369,7 +374,6 @@ export async function runSampling(
 export function writeBatchFiles(batches: SamplingBatch[], knowledgeDir: string, projectRoot: string): string[] {
   const batchDir = path.join(knowledgeDir, BATCHES_DIRECTORY);
   fs.mkdirSync(batchDir, { recursive: true });
-  const noopLog: SamplerLog = () => {};
   // Behaviour instructions live in the project-intel-analyst agent definition, not in the batch file.
   return batches.map((batch, i) => {
     const fp = path.join(batchDir, `batch-${i}.txt`);

@@ -6,7 +6,8 @@ export function parseConfigArg(argName: string, envName: string, defaultVal: str
   if (exact) return exact.slice(prefix.length);
   const idx = process.argv.indexOf(`--${argName}`);
   if (idx >= 0) {
-    if (process.argv[idx + 1] && !process.argv[idx + 1]!.startsWith('--')) return process.argv[idx + 1]!;
+    const next = process.argv[idx + 1];
+    if (next && !next.startsWith('--')) return next;
     return 'true';
   }
   return defaultVal;
@@ -16,7 +17,7 @@ export function parseConfigArgRecord(argName: string, envName: string): Record<s
   const raw = parseConfigArg(argName, envName, '');
   if (!raw) return {};
   try {
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
     console.error(`[config] ${envName}: expected a JSON object, ignoring`);
   } catch {

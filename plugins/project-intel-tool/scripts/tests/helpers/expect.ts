@@ -77,3 +77,9 @@ function makeExpect(actual: unknown): Matcher {
 export const expect: ExpectFn = Object.assign(makeExpect, {
   arrayContaining: (items: unknown[]) => new ArrayContaining(items),
 });
+
+/** Unwraps a value the test relies on; fails the test instead of silently passing when it is missing. */
+export function defined<T>(value: T): NonNullable<T> {
+  assert.ok(value !== undefined && value !== null, "expected a value, got " + String(value));
+  return value;
+}

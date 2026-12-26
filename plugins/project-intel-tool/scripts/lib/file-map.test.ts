@@ -1,5 +1,5 @@
 import { describe, it } from 'node:test';
-import { expect } from '../tests/helpers/expect.js';
+import { defined, expect } from '../tests/helpers/expect.js';
 import { parseFileRefs, resolveCSImports } from './file-map.js';
 
 const ROOT = '/project';
@@ -409,7 +409,7 @@ describe('resolveCSImports', () => {
             'App/Caller.cs': `namespace App;\nusing App.Data;\npublic class Caller { void Run() { _repo.GetOrder(1); } }`,
             'App/Repo.cs': `namespace App.Data;\npublic class Repo {\n    public Order GetOrder(int id) {}\n}`,
         });
-        expect(map.get('App/Caller.cs')!.imports['App/Repo.cs']).toContain('GetOrder');
+        expect(defined(map.get('App/Caller.cs')).imports['App/Repo.cs']).toContain('GetOrder');
     });
 
     it('resolves constructor call to source file', () => {
@@ -417,7 +417,7 @@ describe('resolveCSImports', () => {
             'App/Factory.cs': `namespace App;\nusing App.Models;\npublic class Factory { void Create() { var u = new User(); } }`,
             'App/User.cs': `namespace App.Models;\npublic class User {}`,
         });
-        expect(map.get('App/Factory.cs')!.imports['App/User.cs']).toContain('User');
+        expect(defined(map.get('App/Factory.cs')).imports['App/User.cs']).toContain('User');
     });
 
     it('resolves interface implementation to source file', () => {
@@ -425,7 +425,7 @@ describe('resolveCSImports', () => {
             'App/Service.cs': `namespace App;\nusing App.Contracts;\npublic class Service : IHandler {}`,
             'App/IHandler.cs': `namespace App.Contracts;\npublic interface IHandler {}`,
         });
-        expect(map.get('App/Service.cs')!.imports['App/IHandler.cs']).toContain('IHandler');
+        expect(defined(map.get('App/Service.cs')).imports['App/IHandler.cs']).toContain('IHandler');
     });
 
     it('resolves const access to source file', () => {
@@ -433,7 +433,7 @@ describe('resolveCSImports', () => {
             'App/Processor.cs': `namespace App;\nusing App.Config;\npublic class Processor { int n = Cfg.MaxRetries; }`,
             'App/Cfg.cs': `namespace App.Config;\npublic static class Cfg {\n    public const int MaxRetries = 3;\n}`,
         });
-        expect(map.get('App/Processor.cs')!.imports['App/Cfg.cs']).toContain('MaxRetries');
+        expect(defined(map.get('App/Processor.cs')).imports['App/Cfg.cs']).toContain('MaxRetries');
     });
 
     it('does not link files from unimported namespaces', () => {
@@ -441,7 +441,7 @@ describe('resolveCSImports', () => {
             'App/Service.cs': `namespace App;\npublic class Service { void Run() { var u = new User(); } }`,
             'Other/User.cs': `namespace Other.Models;\npublic class User {}`,
         });
-        const fileRefs = Object.keys(map.get('App/Service.cs')!.imports).filter(k => k.includes('/'));
+        const fileRefs = Object.keys(defined(map.get('App/Service.cs')).imports).filter(k => k.includes('/'));
         expect(fileRefs).toHaveLength(0);
     });
 });

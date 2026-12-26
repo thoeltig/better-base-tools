@@ -1,5 +1,5 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
-import { expect } from '../tests/helpers/expect.js';
+import { defined, expect } from '../tests/helpers/expect.js';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -216,10 +216,10 @@ describe('scanKnowledgeTree with config', () => {
     const result = await scanKnowledgeTree(root, kdir, (dir, err) => skipped.push({ dir, err }));
 
     expect(result.map(s => s.base.projectRoot)).toEqual([path.join(root, 'sub')]);
-    expect(result[0]!.result.filesToScan).toEqual(['b.ts']);
+    expect(defined(result[0]).result.filesToScan).toEqual(['b.ts']);
     expect(skipped).toHaveLength(1);
-    expect(skipped[0]!.dir).toBe(kdir);
-    expect(skipped[0]!.err instanceof KnowledgeConfigError).toBe(true);
+    expect(defined(skipped[0]).dir).toBe(kdir);
+    expect(defined(skipped[0]).err instanceof KnowledgeConfigError).toBe(true);
   });
 
   it('skips a nested base with invalid config and keeps the root', async () => {

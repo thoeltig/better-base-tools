@@ -44,7 +44,8 @@ import { parseConfigArg, parseConfigArgRecord } from './lib/config.js';
 /** Plugin version from scripts/package.json, which every release bumps, so the MCP overview matches plugin.json. */
 function readServerVersion(): string {
   try {
-    return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+    const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+    return version;
   } catch (err: unknown) {
     console.error(`project-intel-mcp-server: cannot read version from package.json: ${err instanceof Error ? err.message : String(err)}`);
     return 'unknown';
@@ -183,22 +184,22 @@ async function reportProgress(
 async function updateValidRootDirectories(): Promise<void> {
   try {
     const response = await server.server.listRoots();
-    if (response?.roots) {
-      validRootDirectories = response.roots
-        .map(r => {
-          try {
-            const p = r.uri.startsWith('file://') ? fileURLToPath(r.uri) : r.uri;
-            return path.resolve(p);
-          } catch { return null; }
-        })
-        .filter((p): p is string => p !== null && p.length > 0);
-    }
+    validRootDirectories = response.roots
+      .map(r => {
+        try {
+          const p = r.uri.startsWith('file://') ? fileURLToPath(r.uri) : r.uri;
+          return path.resolve(p);
+        } catch { return null; }
+      })
+      .filter((p): p is string => p !== null && p.length > 0);
   } catch (err) {
     writeMcpLogLine('warning', `Failed to fetch roots: ${err instanceof Error ? err.message : String(err)}`, 'permissions');
   }
 }
 
-server.server.oninitialized = async () => {
+server.server.oninitialized = () => { void handleInitialized(); };
+
+async function handleInitialized(): Promise<void> {
   const caps = server.server.getClientCapabilities();
   if (!caps?.roots) {
     writeMcpLogLine('error', 'Client does not support roots capability. Cannot determine project location.', 'server');
@@ -210,7 +211,7 @@ server.server.oninitialized = async () => {
     process.exit(1);
   }
   writeMcpLogLine('info', `Project root: ${validRootDirectories[0]}`, 'server');
-};
+}
 
 server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => {
   await updateValidRootDirectories();
@@ -222,8 +223,7 @@ server.server.setNotificationHandler(RootsListChangedNotificationSchema, async (
 });
 
 function assertRoots(): string | null {
-  if (validRootDirectories.length === 0) return null;
-  return validRootDirectories[0]!;
+  return validRootDirectories[0] ?? null;
 }
 
 // --- Tools ---
@@ -258,7 +258,7 @@ server.registerTool(
     // Set before the first await: the reentrant root lock no longer stops a second scan of this process
     isScanning = true;
     try {
-      const knowledgeDir = findKnowledgeDir(root) || path.join(root, KNOWLEDGE_DIRECTORY);
+      const knowledgeDir = findKnowledgeDir(root) ?? path.join(root, KNOWLEDGE_DIRECTORY);
 
       if (!fs.existsSync(knowledgeDir)) fs.mkdirSync(knowledgeDir, { recursive: true });
       try {
@@ -385,7 +385,7 @@ if (!USE_MCP_SAMPLING) {
       if (!root) {
         return createOutputMessage('No MCP roots available. Cannot determine project location.', true);
       }
-      const knowledgeDir = findKnowledgeDir(root) || path.join(root, KNOWLEDGE_DIRECTORY);
+      const knowledgeDir = findKnowledgeDir(root) ?? path.join(root, KNOWLEDGE_DIRECTORY);
 
       try {
         const projectRoot = toAbsReal(path.dirname(knowledgeDir), '.');
@@ -424,7 +424,7 @@ server.registerTool(
     },
     _meta: QUERY_META,
   },
-  async (args) => {
+  (args) => {
     writeMcpLogLine('info', `query — keywords: "${args.keywords}"`, 'query');
     const root = assertRoots();
     if (!root) {
@@ -432,7 +432,7 @@ server.registerTool(
     }
     try {
       const foundKnowledgeDir = findKnowledgeDir(root);
-      const knowledgeDir = foundKnowledgeDir || path.join(root, KNOWLEDGE_DIRECTORY);
+      const knowledgeDir = foundKnowledgeDir ?? path.join(root, KNOWLEDGE_DIRECTORY);
       let subKnowledgeOverride: SubKnowledgeRef[] | undefined;
 
       if (!foundKnowledgeDir) {
@@ -445,8 +445,8 @@ server.registerTool(
       const keywords = parseKeywords(args.keywords);
       const scope = args.scope;
       const maxResults = args.max || QUERY_RESULT_MAX;
-      const format = args.format || FORMAT_GROUPED;
-      const verbosity: VerbosityType = args.verbosity ?? 'full';
+      const format = args.format;
+      const verbosity: VerbosityType = args.verbosity;
 
       const scoredFiles: ScoredFileSummary[] = query(knowledgeDir, keywords, scope, maxResults, args.role, subKnowledgeOverride);
       const output: FluentOutput = generateQueryOutput(scoredFiles, format, verbosity);
@@ -473,7 +473,7 @@ server.registerTool(
           }
         });
       }
-      if (USE_STRUCTURED_CONTENT) queryResult.structuredContent = output;
+      if (USE_STRUCTURED_CONTENT) queryResult.structuredContent = { ...output };
       return queryResult;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

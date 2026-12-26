@@ -27,7 +27,7 @@ describe('acquireLock', () => {
 
   it('lock file contains current pid and a valid ISO timestamp', () => {
     acquireLock(tmpDir);
-    const content = JSON.parse(fs.readFileSync(path.join(tmpDir, LOCK_FILE), 'utf-8'));
+    const content = JSON.parse(fs.readFileSync(path.join(tmpDir, LOCK_FILE), 'utf-8')) as { pid: number; startedAt: string };
     expect(content.pid).toBe(process.pid);
     expect(() => new Date(content.startedAt)).not.toThrow();
     expect(new Date(content.startedAt).getTime()).toBeGreaterThan(Date.now() - 5000);

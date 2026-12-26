@@ -2,7 +2,7 @@ import { describe, it, before, after } from 'node:test';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect } from '../tests/helpers/expect.js';
+import { defined, expect } from '../tests/helpers/expect.js';
 import { buildFileMap } from './file-map.js';
 import { runSampling, writeBatchFiles } from './sampler.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
@@ -24,7 +24,7 @@ describe('binary files in scan', () => {
   it('buildFileMap does not parse binaries', () => {
     const map = buildFileMap(['a.ts', 'logo.png'], root, ['a.ts', 'logo.png', 'docs/guide.md']);
     expect(map.get('logo.png')).toEqual({ imports: {}, exports: [], refs: [], sizeBytes: PNG.length });
-    expect(map.get('a.ts')!.exports).toEqual(['a']);
+    expect(defined(map.get('a.ts')).exports).toEqual(['a']);
   });
 
   it('buildFileMap stores no size for unreadable files', () => {
@@ -34,7 +34,7 @@ describe('binary files in scan', () => {
   it('batch file lists binaries without content in a trailing section', () => {
     const batch = { files: ['a.ts', 'logo.png', 'spec.pdf'], fileRefs: {}, contextFiles: [], estimatedTokens: 0 };
     const [file] = writeBatchFiles([batch], join(root, '.knowledge'), root);
-    const text = readFileSync(file!, 'utf-8');
+    const text = readFileSync(defined(file), 'utf-8');
     expect(text).toContain('<file path="a.ts">\nexport const a = 1;\n</file>');
     expect(text).toContain('--- Files without text content ---\nContent not included. Read each file with a tool');
     expect(text).toContain(`<file path="logo.png" type="image/png" bytes="${PNG.length}"/>`);
@@ -46,7 +46,7 @@ describe('binary files in scan', () => {
   it('batch of only binaries is still written', () => {
     const batch = { files: ['logo.png'], fileRefs: {}, contextFiles: [], estimatedTokens: 0 };
     const [file] = writeBatchFiles([batch], join(root, '.knowledge'), root);
-    expect(readFileSync(file!, 'utf-8')).toContain('<file path="logo.png" type="image/png"');
+    expect(readFileSync(defined(file), 'utf-8')).toContain('<file path="logo.png" type="image/png"');
   });
 });
 
@@ -55,14 +55,14 @@ describe('binary files in sampling mode', () => {
     const prompts: string[] = [];
     const server = {
       server: {
-        request: async (req: { params: { messages: { content: { text: string } }[] } }) => {
-          prompts.push(req.params.messages[0]!.content.text);
-          return { results: [] };
+        request: (req: { params: { messages: { content: { text: string } }[] } }) => {
+          prompts.push(defined(req.params.messages[0]).content.text);
+          return Promise.resolve({ results: [] });
         },
       },
     } as unknown as McpServer;
     const batch = { files: ['a.ts', 'logo.png'], fileRefs: {}, contextFiles: [], estimatedTokens: 0 };
-    await runSampling([batch], server, () => {}, root, new AbortController().signal);
+    await runSampling([batch], server, () => undefined, root, new AbortController().signal);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain('--- Files without text content ---\nContent not included. Summarise each file from its path and type only.');
     expect(prompts[0]).not.toContain('Read each file with a tool');

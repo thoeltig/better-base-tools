@@ -10,7 +10,7 @@ import {
   markFilesAsDeleted,
   toAbsReal,
 } from './summary-merger.js';
-import type { FileSummary, SummariesData } from '../types.js';
+import type { FileSummary, SummariesData, SummariesDataStorage } from '../types.js';
 
 let tmpDir: string;
 let projectRoot: string;
@@ -26,8 +26,8 @@ afterEach(() => {
 
 const abs = (rel: string) => toAbsReal(projectRoot, rel);
 
-function readStoredJson() {
-  return JSON.parse(fs.readFileSync(path.join(tmpDir, 'summaries.json'), 'utf-8'));
+function readStoredJson(): SummariesDataStorage {
+  return JSON.parse(fs.readFileSync(path.join(tmpDir, 'summaries.json'), 'utf-8')) as SummariesDataStorage;
 }
 
 describe('getOrCreateSummaries', () => {

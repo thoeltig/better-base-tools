@@ -1,5 +1,5 @@
 import { describe, it } from 'node:test';
-import { expect } from '../tests/helpers/expect.js';
+import { defined, expect } from '../tests/helpers/expect.js';
 import { buildSamplingBatches } from './sampler.js';
 import { toAbsReal } from './summary-merger.js';
 import type { FileRefs } from './file-map.js';
@@ -42,7 +42,7 @@ describe('buildSamplingBatches — ordering', () => {
     ]);
     const batches = buildSamplingBatches(files, fileMap, emptySummaries());
     expect(batches).toHaveLength(1);
-    const batch = batches[0]!;
+    const batch = defined(batches[0]);
     expect(batch.files.indexOf('b.ts')).toBeLessThan(batch.files.indexOf('a.ts'));
   });
 
@@ -56,7 +56,7 @@ describe('buildSamplingBatches — ordering', () => {
     ]);
     const batches = buildSamplingBatches(files, fileMap, emptySummaries());
     expect(batches).toHaveLength(1);
-    const batch = batches[0]!;
+    const batch = defined(batches[0]);
     const posC = batch.files.indexOf('c.ts');
     const posB = batch.files.indexOf('b.ts');
     const posA = batch.files.indexOf('a.ts');

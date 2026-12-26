@@ -5,7 +5,7 @@
 export function parseKeywords(raw: string): string[] {
   const terms: string[] = [];
   for (const match of raw.matchAll(/"([^"]*)"|(\S+)/g)) {
-    const term = (match[1] ?? match[2]!.replace(/"/g, '')).trim().toLowerCase();
+    const term = (match[1] ?? match[2]?.replace(/"/g, '') ?? '').trim().toLowerCase();
     if (term.length > 0) terms.push(term);
   }
   return terms;
