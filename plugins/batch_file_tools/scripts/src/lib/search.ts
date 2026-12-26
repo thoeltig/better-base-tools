@@ -4,7 +4,7 @@ import { formatSplitRange } from "./transforms.js";
 import type { ReadRequest, ReadResult, SearchCount } from "../types.js";
 
 /** 0-based inclusive line range. */
-type LineRange = { start: number; end: number };
+interface LineRange { start: number; end: number }
 
 /**
  * Dedup key of a search request, or undefined for a plain read. Distinguishes literal
@@ -45,7 +45,7 @@ export function searchFile(target: ReadRequest, searches: readonly ReadRequest[]
 type LabelLine = (line: number, text: string) => string;
 
 /** shown: matched lines widened by each search's own count, ascending; matched: 1 per matched line. */
-type LineMarks = { shown: number[]; matched: Uint8Array };
+interface LineMarks { shown: number[]; matched: Uint8Array }
 
 function markLines(searches: readonly ReadRequest[], perSearch: readonly LineRange[][], lineCount: number): LineMarks {
   const shownFlags = new Uint8Array(lineCount);

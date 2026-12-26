@@ -295,7 +295,7 @@ describe("auth — dangling links", () => {
     try {
       await symlink(target, link, "file");
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "EPERM") return t.skip("file symlinks need admin or developer mode");
+      if ((err as NodeJS.ErrnoException).code === "EPERM") { t.skip("file symlinks need admin or developer mode"); return; }
       throw err;
     }
     const out = await overwrite(link);
@@ -345,14 +345,14 @@ describe("auth — excludes on not-yet-existing files", () => {
   });
 
   it("blocks creating a file in an excluded dir via its 8.3 short name", async (t) => {
-    if (process.platform !== "win32") return t.skip("8.3 short names are Windows-only");
+    if (process.platform !== "win32") { t.skip("8.3 short names are Windows-only"); return; }
     const secrets = join(allowedDir, "secretstuff");
     await mkdir(secrets, { recursive: true });
     const shortName = execFileSync("cmd", ["/d", "/c", "for %I in (secretstuff) do @echo %~snxI"], {
       cwd: allowedDir,
       encoding: "utf8",
     }).trim();
-    if (shortName.toLowerCase() === "secretstuff") return t.skip("8.3 short names disabled on this volume");
+    if (shortName.toLowerCase() === "secretstuff") { t.skip("8.3 short names disabled on this volume"); return; }
     const out = await overwrite(join(allowedDir, shortName, "new.txt"), [secrets]);
     expect(out.results[0]!.error?.reason).toBe("not_authorized");
     expect(await exists(join(secrets, "new.txt"))).toBe(false);

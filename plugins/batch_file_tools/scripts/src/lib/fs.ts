@@ -3,7 +3,7 @@ import { classifyFile, SNIFF_BYTES } from "./filetype.js";
 import type { FileType, NonTextFileType } from "./filetype.js";
 import { basename, dirname, isAbsolute, relative, resolve, join, sep } from "node:path";
 import { homedir } from "node:os";
-import { Reason } from "../types.js";
+import type { Reason } from "../types.js";
 import { fileURLToPath } from "node:url";
 import type { Root, LoggingLevel } from "@modelcontextprotocol/sdk/types.js";
 import { looksLikeGlob } from "./glob.js";

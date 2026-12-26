@@ -192,7 +192,7 @@ async function planEntries(
 // Glob edits skip files without text content instead of failing on each; unreadable files stay so their load error surfaces.
 async function filterTextFiles(paths: readonly string[]): Promise<string[]> {
   const types = await Promise.all(paths.map(sniffFileType));
-  return paths.filter((_, i) => types[i] === undefined || types[i]!.kind === "text");
+  return paths.filter((_, i) => types[i] === undefined || types[i].kind === "text");
 }
 
 function isGlobAllowedOp(op: EditOp): boolean {

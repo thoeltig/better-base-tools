@@ -152,5 +152,5 @@ function isUnique(haystack: string, needle: string): boolean {
   if (needle.length === 0) return false;
   const first = haystack.indexOf(needle);
   if (first < 0) return false;
-  return haystack.indexOf(needle, first + 1) < 0;
+  return !haystack.includes(needle, first + 1);
 }

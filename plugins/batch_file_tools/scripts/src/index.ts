@@ -1,15 +1,16 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { readFileSync } from "node:fs";
-import { EditInput, ReadInput, ToolContentResult } from "./types.js";
+import type { ToolContentResult } from "./types.js";
+import { EditInput, ReadInput } from "./types.js";
 import { formatEditContent, formatReadContent } from "./lib/envelope.js";
 import { handleBatchRead } from "./tools/read.js";
 import { handleBatchEdit } from "./tools/edit.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { resolvePaths, resolveExcludePaths, getValidRootDirectories, isPathAllowed, isAccessible } from "./lib/fs.js";
 import { looksLikeGlob } from "./lib/glob.js";
-import { RootsListChangedNotificationSchema, CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { PrimitiveSchemaDefinition, ServerRequest, ServerNotification, LoggingLevel } from "@modelcontextprotocol/sdk/types.js";
+import { RootsListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { PrimitiveSchemaDefinition, ServerRequest, ServerNotification, LoggingLevel , CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 
 const args = process.argv.slice(2);
@@ -93,7 +94,7 @@ function writeMcpLogLine(level: LoggingLevel, data: string, logger?: string): vo
   }
 }
 
-function createOutputMessage(msg: string, isError?: boolean | undefined): {
+function createOutputMessage(msg: string, isError?: boolean  ): {
   isError: boolean | undefined;
   content: ToolContentResult[];
 }{
@@ -227,7 +228,7 @@ server.registerTool(
   }
 );
 
-server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => await updateValidRootDirectories());
+server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => { await updateValidRootDirectories(); });
 
 server.server.oninitialized = async () => {
   const clientCapabilities = server.server.getClientCapabilities();

@@ -34,7 +34,7 @@ async function readText(p: string): Promise<string> {
 }
 
 async function edit({ dryRun = false, ...input }: EditInput & { dryRun?: boolean }) {
-  return handleBatchEdit(input as EditInput, [workDir], dryRun);
+  return handleBatchEdit(input, [workDir], dryRun);
 }
 
 describe("stopOnError — file level", () => {

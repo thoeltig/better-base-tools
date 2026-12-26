@@ -553,7 +553,7 @@ describe("formatReadContent — output budget (maxChars)", () => {
     );
     expect(blocks).toHaveLength(1);
     const text = blocks[0]!.text;
-    const m = text.match(/^<!-- Line 1 to (\d+) of 100 lines in '\/big\.txt' as verbatim -->/);
+    const m = /^<!-- Line 1 to (\d+) of 100 lines in '\/big\.txt' as verbatim -->/.exec(text);
     expect(m).not.toBe(null);
     const endLine = Number(m![1]);
     expect(endLine).toBeLessThanOrEqual(99);
@@ -590,7 +590,7 @@ describe("formatReadContent — output budget (maxChars)", () => {
     const blocks = formatReadContent(compactOutput(source, "/big.ts", 1, 100, 100), [], false, 600);
     expect(blocks).toHaveLength(1);
     const text = blocks[0]!.text;
-    const kept = Number(text.match(/^<!-- Line 1 to (\d+) of 100 lines/)![1]);
+    const kept = Number(/^<!-- Line 1 to (\d+) of 100 lines/.exec(text)![1]);
     expect(kept).toBeLessThanOrEqual(99);
     expect(text).toBe(truncatedCompactBlock(source, "/big.ts", 1, kept, 100));
     expect(text.length).toBeLessThanOrEqual(600);
@@ -601,7 +601,7 @@ describe("formatReadContent — output budget (maxChars)", () => {
     const source = Array.from({ length: 60 }, (_, i) => `v${i + 1} = ${i + 1}\n\n\n`).join("");
     const blocks = formatReadContent(compactOutput(source, "/big.py", 1, 180, 180), [], false, 300);
     const text = blocks[0]!.text;
-    const kept = Number(text.match(/^<!-- Line 1 to (\d+) of 180 lines/)![1]);
+    const kept = Number(/^<!-- Line 1 to (\d+) of 180 lines/.exec(text)![1]);
     expect(kept).toBeLessThanOrEqual(179);
     expect(text).toBe(truncatedCompactBlock(source, "/big.py", 1, kept, 180));
     expect(truncatedCompactBlock(source, "/big.py", 1, kept + 1, 180).length).toBeGreaterThan(300);
@@ -611,7 +611,7 @@ describe("formatReadContent — output budget (maxChars)", () => {
     const source = Array.from({ length: 100 }, (_, i) => `const v${i + 1} = ${i + 1};`).join("\n") + "\n";
     const blocks = formatReadContent(compactOutput(source, "/big.ts", 10, 50, 100), [], false, 400);
     const text = blocks[0]!.text;
-    const end = Number(text.match(/^<!-- Line 10 to (\d+) of 100 lines/)![1]);
+    const end = Number(/^<!-- Line 10 to (\d+) of 100 lines/.exec(text)![1]);
     expect(end).toBeLessThanOrEqual(58);
     expect(text).toBe(truncatedCompactBlock(source, "/big.ts", 10, end - 9, 100));
   });

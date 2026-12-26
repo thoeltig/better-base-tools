@@ -134,7 +134,7 @@ function deduplicatePath(path: string, entries: OkEntry[]): PlanEntry[] {
   const modes = new Set(rangeEntries.map(e => e.req.mode));
   const coalescedMode: ReadMode = modes.size === 1 ? [...modes][0]! : "verbatim";
 
-  type RangeEntry = { start: number; end: number; sources: number; order: number; originalReq: ReadRequest | undefined };
+  interface RangeEntry { start: number; end: number; sources: number; order: number; originalReq: ReadRequest | undefined }
   const ranges: RangeEntry[] = rangeEntries.map(({ req, order }) => ({
     start: req.offset ?? 1,
     end: req.count !== undefined ? (req.offset ?? 1) + req.count - 1 : Infinity,
