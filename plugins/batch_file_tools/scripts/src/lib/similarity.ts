@@ -1,3 +1,4 @@
+import { itemAt } from "./arrays.js";
 import { joinLines, splitLines } from "./lines.js";
 
 const SIMILARITY_THRESHOLD = 0.3;
@@ -11,21 +12,21 @@ export function levenshtein(a: string, b: string): number {
   if (a.length === 0) return b.length;
   if (b.length === 0) return a.length;
 
-  let prev: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
-  let curr: number[] = new Array<number>(b.length + 1).fill(0);
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
 
   for (let i = 1; i <= a.length; i++) {
-    curr[0] = i;
+    let diagonal = i - 1;
+    let left = i;
+    row[0] = i;
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      const insertion = curr[j - 1]! + 1;
-      const deletion = prev[j]! + 1;
-      const substitution = prev[j - 1]! + cost;
-      curr[j] = Math.min(insertion, deletion, substitution);
+      const above = row[j] ?? 0;
+      left = Math.min(left + 1, above + 1, diagonal + cost);
+      row[j] = left;
+      diagonal = above;
     }
-    [prev, curr] = [curr, prev];
   }
-  return prev[b.length]!;
+  return itemAt(row, b.length);
 }
 
 function similarity(a: string, b: string): number {
@@ -133,7 +134,7 @@ function prevNonEmpty(
   from: number,
 ): number | undefined {
   for (let i = from; i >= 0; i--) {
-    if (lines[i]!.trim().length > 0) return i;
+    if (itemAt(lines, i).trim().length > 0) return i;
   }
   return undefined;
 }
@@ -143,7 +144,7 @@ function nextNonEmpty(
   from: number,
 ): number | undefined {
   for (let i = from; i < lines.length; i++) {
-    if (lines[i]!.trim().length > 0) return i;
+    if (itemAt(lines, i).trim().length > 0) return i;
   }
   return undefined;
 }

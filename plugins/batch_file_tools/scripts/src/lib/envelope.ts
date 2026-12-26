@@ -300,7 +300,7 @@ export function formatEditContent(result: EditOutput, files: readonly EditFile[]
 }
 
 function readResultToBlock(r: ReadResult): ToolContentResult {
-  return createToolOutputForAssistant(`${readResultHeader(r)}\n${r.content ?? ""}`);
+  return createToolOutputForAssistant(`${readResultHeader(r)}\n${r.content}`);
 }
 
 function imageResultBlocks(r: ReadResult, image: ImageData | undefined): ReadToolContent[] {
@@ -372,8 +372,7 @@ function buildReadSummary(
   const modeCounts = new Map<string, number>();
   const searchTerms: string[] = [];
   for (const r of requests) {
-    const m = r.mode ?? 'compact';
-    modeCounts.set(m, (modeCounts.get(m) ?? 0) + 1);
+    modeCounts.set(r.mode, (modeCounts.get(r.mode) ?? 0) + 1);
     if (r.searchTerm) searchTerms.push(`"${r.searchTerm}"`);
     if (r.searchRegex) searchTerms.push(`/${r.searchRegex}/`);
   }

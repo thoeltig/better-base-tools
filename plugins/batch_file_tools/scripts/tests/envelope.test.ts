@@ -1,6 +1,6 @@
 import { join, resolve, sep } from "node:path";
 import { describe, it } from "node:test";
-import { expect } from "./helpers/expect.js";
+import { defined, expect } from "./helpers/expect.js";
 import { formatEditContent, formatReadContent as formatReadBlocks } from "../src/lib/envelope.js";
 import type { ToolContentResult } from "../src/types.js";
 
@@ -31,10 +31,10 @@ describe("formatReadContent", () => {
       ],
     });
     expect(blocks).toHaveLength(2);
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- 3 lines in '/a.txt' as compact -->\nline1\nline2\nline3\n`,
     );
-    expect(blocks[1]!.text).toBe(
+    expect(defined(blocks[1]).text).toBe(
       `<!-- 1 line in '/b.txt' as verbatim -->\n1\tonly\n`,
     );
   });
@@ -53,7 +53,7 @@ describe("formatReadContent", () => {
         },
       ],
     });
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- Line 3 to 4 of 10 lines in '/a.txt' as verbatim -->\n3\tc\n4\td\n`,
     );
   });
@@ -62,21 +62,21 @@ describe("formatReadContent", () => {
     const blocks = formatReadContent({
       results: [{ path: "/a.ts", mode_applied: "compact", lines: 288, returned_lines: 1, start_line: 8, truncated: true, content: "x" }],
     });
-    expect(blocks[0]!.text).toBe(`<!-- Line 8 of 288 lines in '/a.ts' as compact -->\nx\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- Line 8 of 288 lines in '/a.ts' as compact -->\nx\n`);
   });
 
   it("compact slice: header shows the source range, not the collapsed output line count", () => {
     const blocks = formatReadContent({
       results: [{ path: "/a.ts", mode_applied: "compact", lines: 288, returned_lines: 5, start_line: 8, truncated: true, content: "a; b; c;" }],
     });
-    expect(blocks[0]!.text).toBe(`<!-- Line 8 to 12 of 288 lines in '/a.ts' as compact -->\na; b; c;\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- Line 8 to 12 of 288 lines in '/a.ts' as compact -->\na; b; c;\n`);
   });
 
   it("empty file: zero-line header", () => {
     const blocks = formatReadContent({
       results: [{ path: "/e.ts", mode_applied: "compact", lines: 0, returned_lines: 0, start_line: 1, truncated: false, content: "" }],
     });
-    expect(blocks[0]!.text).toBe(`<!-- 0 lines in '/e.ts' as compact -->\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- 0 lines in '/e.ts' as compact -->\n`);
   });
 
   it("error result: reason and path, no detail when the message is empty", () => {
@@ -93,7 +93,7 @@ describe("formatReadContent", () => {
         },
       ],
     });
-    expect(blocks[0]!.text).toBe(`<!-- Error not_found: '/missing.txt' -->\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- Error not_found: '/missing.txt' -->\n`);
   });
 
   it("not_found error shows the absolute path even below cwd", () => {
@@ -101,14 +101,14 @@ describe("formatReadContent", () => {
     const blocks = formatReadContent({
       results: [{ path: missing, mode_applied: "verbatim", lines: 0, returned_lines: 0, truncated: false, content: "", error: { reason: "not_found", message: "" } }],
     });
-    expect(blocks[0]!.text).toBe(`<!-- Error not_found: '${missing.split(sep).join("/")}' -->\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- Error not_found: '${missing.split(sep).join("/")}' -->\n`);
   });
 
   it("other errors keep the short path and append the detail", () => {
     const blocks = formatReadContent({
       results: [{ path: join(process.cwd(), "sub", "x.txt"), mode_applied: "verbatim", lines: 0, returned_lines: 0, truncated: false, content: "", error: { reason: "io_error", message: "EBUSY: resource busy" } }],
     });
-    expect(blocks[0]!.text).toBe(`<!-- Error io_error: 'sub/x.txt' — EBUSY: resource busy -->\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- Error io_error: 'sub/x.txt' — EBUSY: resource busy -->\n`);
   });
 
   it("newlines in content are NOT json-escaped (token win over wrapped JSON)", () => {
@@ -124,15 +124,15 @@ describe("formatReadContent", () => {
         },
       ],
     });
-    expect(blocks[0]!.text.includes("\\n")).toBe(false);
-    expect(blocks[0]!.text.endsWith("x\ny\n")).toBe(true);
+    expect(defined(blocks[0]).text.includes("\\n")).toBe(false);
+    expect(defined(blocks[0]).text.endsWith("x\ny\n")).toBe(true);
   });
 
   it("displays paths below cwd relative with forward slashes", () => {
     const blocks = formatReadContent({
       results: [{ path: join(process.cwd(), "sub", "a.txt"), mode_applied: "verbatim", lines: 1, returned_lines: 1, truncated: false, content: "x\n" }],
     });
-    expect(blocks[0]!.text).toContain("'sub/a.txt'");
+    expect(defined(blocks[0]).text).toContain("'sub/a.txt'");
   });
 
   it("displays paths outside cwd absolute with forward slashes", () => {
@@ -140,7 +140,7 @@ describe("formatReadContent", () => {
     const blocks = formatReadContent({
       results: [{ path: outside, mode_applied: "verbatim", lines: 1, returned_lines: 1, truncated: false, content: "x\n" }],
     });
-    expect(blocks[0]!.text).toContain(`'${outside.split(sep).join("/")}'`);
+    expect(defined(blocks[0]).text).toContain(`'${outside.split(sep).join("/")}'`);
   });
 
   it("user summary pluralises the error count", () => {
@@ -149,8 +149,8 @@ describe("formatReadContent", () => {
       [{ path: "/missing.txt", mode: "verbatim" }],
       true,
     );
-    expect(blocks[1]!.text).toContain("1 error");
-    expect(blocks[1]!.text).not.toContain("error(s)");
+    expect(defined(blocks[1]).text).toContain("1 error");
+    expect(defined(blocks[1]).text).not.toContain("error(s)");
   });
 });
 
@@ -169,7 +169,7 @@ describe("formatReadContent — new search output formats", () => {
       }],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- '/src/types.ts' (262 lines) as compact — 'EditInput': 2 -->\n170:export const EditInput\n176:export type EditInput\n`
     );
   });
@@ -188,7 +188,7 @@ describe("formatReadContent — new search output formats", () => {
       }],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- '/src/readme.md' (122 lines) as compact — /tar.et/: 1 -->\n70..74:line70 line71 TARGET line73 line74\n`
     );
   });
@@ -311,7 +311,7 @@ describe("formatReadContent — new search output formats", () => {
       }],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- Line 168 to 179 of 262 lines in '/src/types.ts' as verbatim -->\nexport type EditFile = z.infer<typeof EditFile>;\n`
     );
   });
@@ -329,7 +329,7 @@ describe("formatReadContent — new search output formats", () => {
       }],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- 50 lines in '/src/index.ts' as compact -->\nexport default function main() {}\n`
     );
   });
@@ -341,13 +341,13 @@ describe("formatEditContent", () => {
       results: [{ path: "/a.ts", status: "ok", ops: [], totalOps: 0 }],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(`<!-- Edit: 1 file, 0 ops successful -->\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- Edit: 1 file, 0 ops successful -->\n`);
   });
 
   it("dryRun OK: prefixed with DRY RUN", () => {
     const blocks = formatEditContent({ results: [{ path: "/a.ts", status: "ok", ops: [], totalOps: 0 }] }, [], false, true);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(`<!-- DRY RUN: Edit: 1 file, 0 ops successful -->\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- DRY RUN: Edit: 1 file, 0 ops successful -->\n`);
   });
 
   it("multi-file all OK: compact one-liner with count", () => {
@@ -359,7 +359,7 @@ describe("formatEditContent", () => {
       ],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(`<!-- Edit: 3 files, 0 ops successful -->\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- Edit: 3 files, 0 ops successful -->\n`);
   });
 
   it("successful ops: overview shows op count", () => {
@@ -374,12 +374,12 @@ describe("formatEditContent", () => {
       ],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(`<!-- Edit: 1 file, 2 ops successful -->\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- Edit: 1 file, 2 ops successful -->\n`);
   });
 
   it("single successful op: singular op label", () => {
     const blocks = formatEditContent({ results: [{ path: "/a.ts", status: "ok", ops: [], totalOps: 1 }] });
-    expect(blocks[0]!.text).toBe(`<!-- Edit: 1 file, 1 op successful -->\n`);
+    expect(defined(blocks[0]).text).toBe(`<!-- Edit: 1 file, 1 op successful -->\n`);
   });
 
   it("user summary pluralises the file count", () => {
@@ -388,8 +388,8 @@ describe("formatEditContent", () => {
       [{ path: "/a.ts", ops: [{ type: "replace", old: "a", new: "b" }] }],
       true,
     );
-    expect(blocks[1]!.text).toContain("Edited 1 file ");
-    expect(blocks[1]!.text).not.toContain("file(s)");
+    expect(defined(blocks[1]).text).toContain("Edited 1 file ");
+    expect(defined(blocks[1]).text).not.toContain("file(s)");
   });
 
   it("partial with nearest_anchor: overview + file block with inline anchor", () => {
@@ -420,7 +420,7 @@ describe("formatEditContent", () => {
       ],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- Edit: 1 file, 0/1 ops successful -->\n\n<!-- '/a.ts': 0/1 ops successful -->\n<!-- op (replace) old: "beta\\ngamma\\nDELTA"; error: try anchor below; possible verbatim anchor: lines 40-44 -->\nbeta\ngamma\nDELTA-changed\n`
     );
   });
@@ -449,7 +449,7 @@ describe("formatEditContent", () => {
       ],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- Edit: 1 file, 0/1 ops successful -->\n\n<!-- '/a.ts': 0/1 ops successful -->\n<!-- op (replace) old: "### Fixed"; error: widen anchor; matches at lines 3, 17, 42 -->\n`
     );
   });
@@ -475,7 +475,7 @@ describe("formatEditContent", () => {
       ],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- Edit: 1 file, 0/1 ops successful -->\n\n<!-- Error io_error: '/missing.ts' — not absolute -->\n`
     );
   });
@@ -487,7 +487,7 @@ describe("formatEditContent", () => {
         ops: [{ index: 0, status: "error", type: "replace", reason: "not_authorized", hint: { next_action: "" } }],
       }],
     });
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- Edit: 1 file, 0/1 ops successful -->\n\n<!-- Error not_authorized: '/x.ts' -->\n`
     );
   });
@@ -500,7 +500,7 @@ describe("formatEditContent", () => {
         ops: [{ index: 0, status: "error", type: "replace", reason: "not_found", hint: { next_action: "no files matched" } }],
       }],
     });
-    expect(blocks[0]!.text).toContain(`<!-- Error not_found: '${pattern.split(sep).join("/")}' — no files matched -->`);
+    expect(defined(blocks[0]).text).toContain(`<!-- Error not_found: '${pattern.split(sep).join("/")}' — no files matched -->`);
   });
 
   it("skipped ops are named individually after the triggering error", () => {
@@ -520,7 +520,7 @@ describe("formatEditContent", () => {
       ],
     });
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text).toBe(
+    expect(defined(blocks[0]).text).toBe(
       `<!-- Edit: 1 file, 0/4 ops successful -->\n\n<!-- '/a.ts': 0/4 ops successful -->\n<!-- op (replace) old: "foo"; error: 'foo' not found in file -->\n<!-- op (write) mode: append; skipped -->\n<!-- op (replace_range) lines 10-12; skipped -->\n<!-- op (replace) old: "bar"; skipped -->\n`,
     );
   });
@@ -539,8 +539,8 @@ describe("formatReadContent — output budget (maxChars)", () => {
       0,
     );
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text.includes("L050X")).toBe(true);
-    expect(blocks[0]!.text.includes("Truncated at line")).toBe(false);
+    expect(defined(blocks[0]).text.includes("L050X")).toBe(true);
+    expect(defined(blocks[0]).text.includes("Truncated at line")).toBe(false);
   });
 
   it("mid-file truncation: header range shrinks and inline marker gives a re-read anchor", () => {
@@ -552,10 +552,10 @@ describe("formatReadContent — output budget (maxChars)", () => {
       800,
     );
     expect(blocks).toHaveLength(1);
-    const text = blocks[0]!.text;
+    const text = defined(blocks[0]).text;
     const m = /^<!-- Line 1 to (\d+) of 100 lines in '\/big\.txt' as verbatim -->/.exec(text);
     expect(m).not.toBe(null);
-    const endLine = Number(m![1]);
+    const endLine = Number(defined(m)[1]);
     expect(endLine).toBeLessThanOrEqual(99);
     expect(text.length).toBeLessThanOrEqual(800);
     expect(text.includes(`L${String(endLine).padStart(3, "0")}X`)).toBe(true);
@@ -589,8 +589,8 @@ describe("formatReadContent — output budget (maxChars)", () => {
     const source = Array.from({ length: 100 }, (_, i) => `const v${i + 1} = ${i + 1};`).join("\n") + "\n";
     const blocks = formatReadContent(compactOutput(source, "/big.ts", 1, 100, 100), [], false, 600);
     expect(blocks).toHaveLength(1);
-    const text = blocks[0]!.text;
-    const kept = Number(/^<!-- Line 1 to (\d+) of 100 lines/.exec(text)![1]);
+    const text = defined(blocks[0]).text;
+    const kept = Number(defined(/^<!-- Line 1 to (\d+) of 100 lines/.exec(text))[1]);
     expect(kept).toBeLessThanOrEqual(99);
     expect(text).toBe(truncatedCompactBlock(source, "/big.ts", 1, kept, 100));
     expect(text.length).toBeLessThanOrEqual(600);
@@ -600,8 +600,8 @@ describe("formatReadContent — output budget (maxChars)", () => {
   it("compact indent-sensitive output with collapsed blank lines truncates by source lines", () => {
     const source = Array.from({ length: 60 }, (_, i) => `v${i + 1} = ${i + 1}\n\n\n`).join("");
     const blocks = formatReadContent(compactOutput(source, "/big.py", 1, 180, 180), [], false, 300);
-    const text = blocks[0]!.text;
-    const kept = Number(/^<!-- Line 1 to (\d+) of 180 lines/.exec(text)![1]);
+    const text = defined(blocks[0]).text;
+    const kept = Number(defined(/^<!-- Line 1 to (\d+) of 180 lines/.exec(text))[1]);
     expect(kept).toBeLessThanOrEqual(179);
     expect(text).toBe(truncatedCompactBlock(source, "/big.py", 1, kept, 180));
     expect(truncatedCompactBlock(source, "/big.py", 1, kept + 1, 180).length).toBeGreaterThan(300);
@@ -610,8 +610,8 @@ describe("formatReadContent — output budget (maxChars)", () => {
   it("compact truncation of a slice keeps the requested start line", () => {
     const source = Array.from({ length: 100 }, (_, i) => `const v${i + 1} = ${i + 1};`).join("\n") + "\n";
     const blocks = formatReadContent(compactOutput(source, "/big.ts", 10, 50, 100), [], false, 400);
-    const text = blocks[0]!.text;
-    const end = Number(/^<!-- Line 10 to (\d+) of 100 lines/.exec(text)![1]);
+    const text = defined(blocks[0]).text;
+    const end = Number(defined(/^<!-- Line 10 to (\d+) of 100 lines/.exec(text))[1]);
     expect(end).toBeLessThanOrEqual(58);
     expect(text).toBe(truncatedCompactBlock(source, "/big.ts", 10, end - 9, 100));
   });
@@ -619,7 +619,7 @@ describe("formatReadContent — output budget (maxChars)", () => {
   it("compact truncation keeps at least one source line when nothing fits", () => {
     const source = Array.from({ length: 100 }, (_, i) => `const v${i + 1} = ${i + 1};`).join("\n") + "\n";
     const blocks = formatReadContent(compactOutput(source, "/big.ts", 1, 100, 100), [], false, 10);
-    expect(blocks[0]!.text).toBe(truncatedCompactBlock(source, "/big.ts", 1, 1, 100));
+    expect(defined(blocks[0]).text).toBe(truncatedCompactBlock(source, "/big.ts", 1, 1, 100));
   });
 
   it("truncation stops later files; they are listed in a trailing omitted marker", () => {
@@ -639,7 +639,7 @@ describe("formatReadContent — output budget (maxChars)", () => {
     );
     const joined = blocks.map(b => b.text).join("\n");
     expect(joined.includes("Truncated at line")).toBe(true);
-    const last = blocks[blocks.length - 1]!.text;
+    const last = defined(blocks[blocks.length - 1]).text;
     expect(last.includes("Max output reached — could not return")).toBe(true);
     expect(last.includes("/b.txt")).toBe(true);
     expect(last.includes("/c.txt")).toBe(true);
@@ -657,8 +657,8 @@ describe("formatReadContent — output budget (maxChars)", () => {
       10,
     );
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]!.text.includes(content)).toBe(true);
-    expect(blocks[0]!.text.includes("Truncated")).toBe(false);
+    expect(defined(blocks[0]).text.includes(content)).toBe(true);
+    expect(defined(blocks[0]).text.includes("Truncated")).toBe(false);
   });
 
   it("search (count=0) truncates at a match-line boundary, keeping the match header", () => {
@@ -670,7 +670,7 @@ describe("formatReadContent — output budget (maxChars)", () => {
       500,
     );
     expect(blocks).toHaveLength(1);
-    const text = blocks[0]!.text;
+    const text = defined(blocks[0]).text;
     expect(text.startsWith("<!-- '/s.ts' (400 lines) as compact — 'matchline': 40 -->")).toBe(true);
     expect(text.includes("matchline-01")).toBe(true);
     expect(text.includes("matchline-40")).toBe(false);
@@ -690,7 +690,7 @@ describe("formatReadContent — output budget (maxChars)", () => {
       230,
     );
     expect(blocks).toHaveLength(1);
-    const text = blocks[0]!.text;
+    const text = defined(blocks[0]).text;
     expect(text.startsWith("<!-- '/s.ts' (200 lines) as compact — 'ctx': 5 -->")).toBe(true);
     expect(text.includes("ctx-010-a")).toBe(true);
     expect(text.includes("ctx-130-a")).toBe(false);

@@ -32,7 +32,8 @@ describe("pre-tool-use hook", () => {
     ]) {
       const out = runHook(stdin);
       expect(out.status).toBe(0);
-      expect(JSON.parse(out.stdout).hookSpecificOutput.additionalContext).toContain("batch_read");
+      const { hookSpecificOutput } = JSON.parse(out.stdout) as { hookSpecificOutput: { additionalContext: string } };
+      expect(hookSpecificOutput.additionalContext).toContain("batch_read");
     }
   });
 

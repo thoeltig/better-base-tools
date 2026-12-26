@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, it, before, after, beforeEach } from "node:test";
-import { expect } from "./helpers/expect.js";
+import { defined, expect } from "./helpers/expect.js";
 import { handleBatchEdit } from "../src/tools/edit.js";
 import type { EditFile } from "../src/types.js";
 
@@ -73,7 +73,7 @@ describe("glob expansion — replace_all", () => {
       ops: [{ type: "replace_all", old: "foo", new: "bar" }],
     });
     expect(out.results).toHaveLength(1);
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readFile(join(caseDir, "top.txt"), "utf8")).toBe("bar\n");
     expect(await readFile(join(caseDir, "sub/mid.txt"), "utf8")).toBe("foo\n");
     expect(await readFile(join(caseDir, "sub/deep/leaf.txt"), "utf8")).toBe("foo\n");
@@ -106,10 +106,10 @@ describe("glob expansion — replace_all", () => {
       ops: [{ type: "replace_all", old: "foo", new: "bar" }],
     });
     const byPath = new Map(out.results.map((r) => [r.path.toLowerCase(), r]));
-    const hit = [...byPath.entries()].find(([p]) => p.endsWith("hit.txt"))![1];
-    const miss = [...byPath.entries()].find(([p]) => p.endsWith("miss.txt"))![1];
+    const hit = defined([...byPath.entries()].find(([p]) => p.endsWith("hit.txt")))[1];
+    const miss = defined([...byPath.entries()].find(([p]) => p.endsWith("miss.txt")))[1];
     expect(hit.status).toBe("ok");
-    expect(miss.ops[0]!.reason).toBe("not_found");
+    expect(defined(miss.ops[0]).reason).toBe("not_found");
   });
 });
 
@@ -138,10 +138,10 @@ describe("glob expansion — incompatible ops", () => {
       ops: [{ type: "insert_at_line", line: 1, content: "y\n" }],
     });
     expect(out.results).toHaveLength(1);
-    const r = out.results[0]!;
+    const r = defined(out.results[0]);
     expect(r.status).toBe("error");
     expect(r.error?.reason).toBe("not_supported");
-    expect(r.ops[0]!.reason).toBe("not_supported");
+    expect(defined(r.ops[0]).reason).toBe("not_supported");
   });
 
   it("rejects replace_range with not_supported", async () => {
@@ -150,7 +150,7 @@ describe("glob expansion — incompatible ops", () => {
       path: join(caseDir, "*.txt"),
       ops: [{ type: "replace_range", start: 1, end: 2, content: "z\n" }],
     });
-    expect(out.results[0]!.error?.reason).toBe("not_supported");
+    expect(defined(out.results[0]).error?.reason).toBe("not_supported");
   });
 
   it("rejects write(overwrite) with not_supported", async () => {
@@ -159,7 +159,7 @@ describe("glob expansion — incompatible ops", () => {
       path: join(caseDir, "*.txt"),
       ops: [{ type: "write", mode: "overwrite", content: "new\n" }],
     });
-    expect(out.results[0]!.error?.reason).toBe("not_supported");
+    expect(defined(out.results[0]).error?.reason).toBe("not_supported");
     expect(await readFile(join(caseDir, "a.txt"), "utf8")).toBe("x\n");
   });
 });
@@ -172,7 +172,7 @@ describe("glob expansion — match outcomes", () => {
       ops: [{ type: "replace_all", old: "x", new: "y" }],
     });
     expect(out.results).toHaveLength(1);
-    expect(out.results[0]!.error?.reason).toBe("not_found");
+    expect(defined(out.results[0]).error?.reason).toBe("not_found");
   });
 
   it("matched files outside allowed dirs yield not_authorized", async () => {
@@ -182,7 +182,7 @@ describe("glob expansion — match outcomes", () => {
       ops: [{ type: "replace_all", old: "foo", new: "bar" }],
     });
     expect(out.results).toHaveLength(1);
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
     expect(await readFile(join(outsideDir, "secret.txt"), "utf8")).toBe("foo\n");
   });
 
@@ -193,7 +193,7 @@ describe("glob expansion — match outcomes", () => {
       path: relGlob,
       ops: [{ type: "replace_all", old: "hello", new: "world" }],
     });
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await readFile(join(caseDir, "a.txt"), "utf8")).toBe("world\n");
   });
 });
@@ -214,7 +214,7 @@ describe("glob expansion — merge with concrete entries", () => {
       false,
     );
     expect(out.results).toHaveLength(1);
-    expect(out.results[0]!.ops).toHaveLength(0);
+    expect(defined(out.results[0]).ops).toHaveLength(0);
     expect(await readFile(target, "utf8")).toBe("foo\nA\nB\n");
   });
 
@@ -234,7 +234,7 @@ describe("glob expansion — merge with concrete entries", () => {
       false,
     );
     expect(out.results).toHaveLength(1);
-    const r = out.results[0]!;
+    const r = defined(out.results[0]);
     expect(r.status).toBe("ok");
     expect(r.ops).toHaveLength(0);
     expect(await readFile(target, "utf8")).toBe("ALPHA\nBETA\n");

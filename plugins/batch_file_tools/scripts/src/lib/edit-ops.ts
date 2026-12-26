@@ -51,11 +51,13 @@ function applyReplace(
   }
   const content = joinLines(buf.lines, buf.endings);
   const matches = findAllNormalized(content, oldStr);
+  const [match] = matches;
 
-  if (matches.length === 0) {
+  if (match === undefined) {
     const fuzzyMatches = findAllFuzzyLineMatches(buf.lines, oldStr);
-    if (fuzzyMatches.length === 1) {
-      const { startIdx, endIdx } = fuzzyMatches[0]!;
+    const [fuzzyMatch] = fuzzyMatches;
+    if (fuzzyMatch !== undefined && fuzzyMatches.length === 1) {
+      const { startIdx, endIdx } = fuzzyMatch;
       const { lines: newLines, endings: newEndings } = parseInsertContent(buf, newStr);
       buf.lines.splice(startIdx, endIdx - startIdx + 1, ...newLines);
       buf.endings.splice(startIdx, endIdx - startIdx + 1, ...newEndings);
@@ -76,7 +78,7 @@ function applyReplace(
     };
   }
 
-  const { start, end } = matches[0]!;
+  const { start, end } = match;
   const matchLine = lineOfOffset(content, start);
   const newConverted = convertNewlines(newStr, buf.defaultEnding);
   const newContent = content.slice(0, start) + newConverted + content.slice(end);
@@ -103,8 +105,7 @@ function applyReplaceAll(
     const fuzzyMatches = findAllFuzzyLineMatches(buf.lines, oldStr);
     if (fuzzyMatches.length > 0) {
       const matchLines = fuzzyMatches.map(m => m.startIdx + 1);
-      for (let i = fuzzyMatches.length - 1; i >= 0; i--) {
-        const { startIdx, endIdx } = fuzzyMatches[i]!;
+      for (const { startIdx, endIdx } of fuzzyMatches.toReversed()) {
         const { lines: newLines, endings: newEndings } = parseInsertContent(buf, newStr);
         buf.lines.splice(startIdx, endIdx - startIdx + 1, ...newLines);
         buf.endings.splice(startIdx, endIdx - startIdx + 1, ...newEndings);
@@ -121,8 +122,7 @@ function applyReplaceAll(
   const newConverted = convertNewlines(newStr, buf.defaultEnding);
   // Splice each match in reverse so earlier offsets stay valid.
   let newContent = content;
-  for (let i = matches.length - 1; i >= 0; i--) {
-    const { start, end } = matches[i]!;
+  for (const { start, end } of matches.toReversed()) {
     newContent = newContent.slice(0, start) + newConverted + newContent.slice(end);
   }
   rewriteBuffer(buf, newContent);

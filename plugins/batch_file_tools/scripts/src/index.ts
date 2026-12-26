@@ -41,7 +41,8 @@ function parseConfigArg(argName: string, envName: string, defaultVal: string): s
   if (exact) return exact.slice(prefix.length);
   const idx = process.argv.indexOf(`--${argName}`);
   if (idx >= 0) {
-    if (process.argv[idx + 1] && !process.argv[idx + 1]!.startsWith('--')) return process.argv[idx + 1]!;
+    const next = process.argv[idx + 1];
+    if (next && !next.startsWith('--')) return next;
     return 'true';
   }
   return defaultVal;
@@ -51,7 +52,7 @@ function parseConfigArgRecord(argName: string, envName: string): Record<string, 
   const raw = parseConfigArg(argName, envName, '');
   if (!raw) return {};
   try {
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
     console.error(`[config] ${envName}: expected a JSON object, ignoring`);
   } catch {
@@ -63,7 +64,8 @@ function parseConfigArgRecord(argName: string, envName: string): Record<string, 
 /** Plugin version from scripts/package.json, which every release bumps, so the MCP overview matches plugin.json. */
 function readServerVersion(): string {
   try {
-    return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    return version;
   } catch (err: unknown) {
     console.error(`batch-tools-mcp-server: cannot read version from package.json: ${err instanceof Error ? err.message : String(err)}`);
     return "unknown";
@@ -230,7 +232,9 @@ server.registerTool(
 
 server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => { await updateValidRootDirectories(); });
 
-server.server.oninitialized = async () => {
+server.server.oninitialized = () => { void handleInitialized(); };
+
+async function handleInitialized(): Promise<void> {
   const clientCapabilities = server.server.getClientCapabilities();
   if (clientCapabilities?.roots) {
     await updateValidRootDirectories();
@@ -246,14 +250,12 @@ server.server.oninitialized = async () => {
   if (allowedExtraPaths.length > 0) parts.push(`allowed=[${allowedExtraPaths.join(', ')}]`);
   if (EXCLUDE_PATHS_RAW.length > 0) parts.push(`excluded=[${EXCLUDE_PATHS_RAW.join(', ')}]`);
   writeMcpLogLine("info", `Allowed directories — ${parts.join(' + ')}`, 'permissions');
-};
+}
 
 async function updateValidRootDirectories() {
   try {
     const response = await server.server.listRoots();
-    if (response && 'roots' in response) {
-      validRootDirectories = await getValidRootDirectories(response.roots, writeMcpLogLine);
-    }
+    validRootDirectories = await getValidRootDirectories(response.roots, writeMcpLogLine);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     writeMcpLogLine("error", `Failed to request roots from client: ${message}`, 'permissions');

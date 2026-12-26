@@ -258,5 +258,5 @@ function mapFsError(err: unknown): ReadFileError {
   if (e.code === "EACCES" || e.code === "EPERM" || e.code === DANGLING_LINK) {
     return { ok: false, reason: "not_authorized", message: "" };
   }
-  return { ok: false, reason: "io_error", message: e.message ?? String(err) };
+  return { ok: false, reason: "io_error", message: err instanceof Error ? err.message : String(err) };
 }

@@ -55,7 +55,7 @@ export async function loadBuffer(
     if (e.code === "EISDIR") {
       throw new BufferLoadError("is_directory", "");
     }
-    throw new BufferLoadError("io_error", e.message ?? String(err));
+    throw new BufferLoadError("io_error", err instanceof Error ? err.message : String(err));
   }
 }
 

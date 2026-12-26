@@ -3,7 +3,7 @@ import { access, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, before, after } from "node:test";
-import { expect } from "./helpers/expect.js";
+import { defined, expect } from "./helpers/expect.js";
 import { handleBatchEdit } from "../src/tools/edit.js";
 import { handleBatchRead } from "../src/tools/read.js";
 import { isAccessible, isPathAllowed, resolveExcludePaths } from "../src/lib/fs.js";
@@ -44,27 +44,27 @@ describe("auth — read", () => {
     const p = join(outsideDir, "secret.txt");
     await writeFile(p, "secret\n");
   const out = await handleBatchRead({ requests: [{ path: p, mode: "verbatim" }] }, [allowedDir]);
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
-    expect(out.results[0]!.content).toBe("");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).content).toBe("");
   });
 
   it("rejects everything when allowedDirectories is empty", async () => {
     const p = join(allowedDir, "anything.txt");
     await writeFile(p, "x\n");
   const out = await handleBatchRead({ requests: [{ path: p, mode: "verbatim" }] }, []);
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
   });
 
   it("rejects read of non-existent file outside allowed directories", async () => {
     const p = join(outsideDir, "ghost.txt");
   const out = await handleBatchRead({ requests: [{ path: p, mode: "compact" }] }, [allowedDir]);
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
   });
 
   it("returns not_found for non-existent file inside allowed directories", async () => {
     const p = join(allowedDir, "ghost.txt");
   const out = await handleBatchRead({ requests: [{ path: p, mode: "compact" }] }, [allowedDir]);
-    expect(out.results[0]!.error?.reason).toBe("not_found");
+    expect(defined(out.results[0]).error?.reason).toBe("not_found");
   });
 });
 
@@ -76,7 +76,7 @@ describe("auth — edit", () => {
       [allowedDir],
       false,
     );
-    const fr = out.results[0]!;
+    const fr = defined(out.results[0]);
     expect(fr.status).toBe("error");
     expect(fr.error?.reason).toBe("not_authorized");
     expect(await exists(p)).toBe(false);
@@ -89,7 +89,7 @@ describe("auth — edit", () => {
       [allowedDir],
       false,
     );
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
     expect(await exists(p)).toBe(false);
   });
 
@@ -100,7 +100,7 @@ describe("auth — edit", () => {
       [allowedDir],
       false,
     );
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
     expect(await exists(p)).toBe(true);
   });
 
@@ -112,7 +112,7 @@ describe("auth — edit", () => {
       [],
       false,
     );
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
   });
 });
 
@@ -125,8 +125,8 @@ describe("auth — excluded paths", () => {
       [allowedDir],
       [p],
     );
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
-    expect(out.results[0]!.content).toBe("");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).content).toBe("");
   });
 
   it("blocks read of file inside excluded subdirectory", async () => {
@@ -139,7 +139,7 @@ describe("auth — excluded paths", () => {
       [allowedDir],
       [dir],
     );
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
   });
 
   it("does not affect reads of non-excluded files when exclusions are active", async () => {
@@ -150,7 +150,7 @@ describe("auth — excluded paths", () => {
       [allowedDir],
       [join(allowedDir, "other-dir")],
     );
-    expect(out.results[0]!.error).toBeUndefined();
+    expect(defined(out.results[0]).error).toBeUndefined();
   });
 
   it("blocks edit of excluded file inside allowed dir", async () => {
@@ -162,8 +162,8 @@ describe("auth — excluded paths", () => {
       false,
       [p],
     );
-    expect(out.results[0]!.status).toBe("error");
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).status).toBe("error");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
   });
 
   it("does not affect edits of non-excluded files when exclusions are active", async () => {
@@ -175,7 +175,7 @@ describe("auth — excluded paths", () => {
       false,
       [join(allowedDir, "other-dir")],
     );
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
   });
 });
 
@@ -221,7 +221,7 @@ describe("auth — exclude overrides", () => {
       [p],
       [p],
     );
-    expect(out.results[0]!.error).toBeUndefined();
+    expect(defined(out.results[0]).error).toBeUndefined();
   });
 
   it("lifts a folder exclude for a file inside when the folder is approved", async () => {
@@ -235,7 +235,7 @@ describe("auth — exclude overrides", () => {
       [dir],
       [dir],
     );
-    expect(out.results[0]!.error).toBeUndefined();
+    expect(defined(out.results[0]).error).toBeUndefined();
   });
 
   it("keeps blocking a different excluded file when only one is approved", async () => {
@@ -249,7 +249,7 @@ describe("auth — exclude overrides", () => {
       [approved, blocked],
       [approved],
     );
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
   });
 
   it("allows edit of an excluded file when it is approved", async () => {
@@ -262,7 +262,7 @@ describe("auth — exclude overrides", () => {
       [p],
       [p],
     );
-    expect(out.results[0]!.status).toBe("ok");
+    expect(defined(out.results[0]).status).toBe("ok");
   });
 });
 
@@ -299,7 +299,7 @@ describe("auth — dangling links", () => {
       throw err;
     }
     const out = await overwrite(link);
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
     expect(await exists(target)).toBe(false);
   });
 
@@ -308,7 +308,7 @@ describe("auth — dangling links", () => {
     const link = join(allowedDir, "dangle-junction");
     await symlink(target, link, "junction");
     const out = await overwrite(join(link, "escaped.txt"));
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
     expect(await exists(target)).toBe(false);
   });
 
@@ -316,7 +316,7 @@ describe("auth — dangling links", () => {
     const link = join(allowedDir, "dangle-junction-read");
     await symlink(join(outsideDir, "missing-read-dir"), link, "junction");
     const out = await handleBatchRead({ requests: [{ path: join(link, "x.txt"), mode: "compact" }] }, [allowedDir]);
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
   });
 });
 
@@ -327,7 +327,7 @@ describe("auth — excludes on not-yet-existing files", () => {
     const link = join(allowedDir, "jl");
     await symlink(secrets, link, "junction");
     const out = await overwrite(join(link, "new.txt"), [secrets]);
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
     expect(await exists(join(secrets, "new.txt"))).toBe(false);
   });
 
@@ -341,7 +341,7 @@ describe("auth — excludes on not-yet-existing files", () => {
       [allowedDir],
       [secrets],
     );
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
   });
 
   it("blocks creating a file in an excluded dir via its 8.3 short name", async (t) => {
@@ -354,7 +354,7 @@ describe("auth — excludes on not-yet-existing files", () => {
     }).trim();
     if (shortName.toLowerCase() === "secretstuff") { t.skip("8.3 short names disabled on this volume"); return; }
     const out = await overwrite(join(allowedDir, shortName, "new.txt"), [secrets]);
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
     expect(await exists(join(secrets, "new.txt"))).toBe(false);
   });
 });
@@ -373,7 +373,7 @@ describe("auth — '..'-prefixed names", () => {
     const p = join(allowedDir, "..ok.txt");
     await writeFile(p, "ok\n");
     const out = await handleBatchRead({ requests: [{ path: p, mode: "compact" }] }, [allowedDir]);
-    expect(out.results[0]!.error).toBeUndefined();
+    expect(defined(out.results[0]).error).toBeUndefined();
   });
 
   it("blocks read of a '..'-prefixed file inside an excluded dir", async () => {
@@ -382,8 +382,8 @@ describe("auth — '..'-prefixed names", () => {
     const p = join(secrets, "..env");
     await writeFile(p, "SECRET=1\n");
     const out = await handleBatchRead({ requests: [{ path: p, mode: "compact" }] }, [allowedDir], [secrets]);
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
-    expect(out.results[0]!.content).toBe("");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).content).toBe("");
   });
 
   it("blocks edit below a '..'-prefixed subdir of an excluded dir", async () => {
@@ -392,6 +392,6 @@ describe("auth — '..'-prefixed names", () => {
     await mkdir(join(secrets, "..x"), { recursive: true });
     await writeFile(p, "key\n");
     const out = await overwrite(p, [secrets]);
-    expect(out.results[0]!.error?.reason).toBe("not_authorized");
+    expect(defined(out.results[0]).error?.reason).toBe("not_authorized");
   });
 });

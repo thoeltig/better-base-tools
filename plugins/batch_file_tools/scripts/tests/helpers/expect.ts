@@ -42,3 +42,9 @@ export function expect(actual: unknown): Matcher {
     not,
   };
 }
+
+/** Unwraps a value the test relies on; fails the test instead of silently passing when it is missing. */
+export function defined<T>(value: T): NonNullable<T> {
+  assert.ok(value !== undefined && value !== null, "expected a value, got " + String(value));
+  return value;
+}
