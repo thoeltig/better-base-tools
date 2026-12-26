@@ -1,5 +1,6 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { dirname, isAbsolute, resolve } from "node:path";
+import { readFileSync } from "node:fs";
 import { EditInput, ReadInput, ToolContentResult } from "./types.js";
 import { formatEditContent, formatReadContent } from "./lib/envelope.js";
 import { handleBatchRead } from "./tools/read.js";
@@ -58,10 +59,20 @@ function parseConfigArgRecord(argName: string, envName: string): Record<string, 
   return {};
 }
 
+/** Plugin version from scripts/package.json, which every release bumps, so the MCP overview matches plugin.json. */
+function readServerVersion(): string {
+  try {
+    return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+  } catch (err: unknown) {
+    console.error(`batch-tools-mcp-server: cannot read version from package.json: ${err instanceof Error ? err.message : String(err)}`);
+    return "unknown";
+  }
+}
+
 const server = new McpServer(
   {
     name: "batch-tools-mcp-server",
-    version: "1.5.1",
+    version: readServerVersion(),
   },
   {
     capabilities: {

@@ -17,9 +17,15 @@ export function isSummariesFile(filePath: string): boolean {
   return idx !== -1 && parts[idx + 1] === SUMMARIES_FILE;
 }
 
+/**
+ * Absolute path in one canonical spelling: native realpath expands 8.3 short names, fixes case and resolves
+ * junctions, so it matches what git reports. A missing path is resolved through its deepest existing ancestor.
+ */
 export function toAbsReal(base: string, p: string): string {
-  const abs = path.isAbsolute(p) ? p : path.resolve(base, p);
-  try { return fs.realpathSync(abs); } catch { return abs; }
+  const abs = path.resolve(base, p);
+  try { return fs.realpathSync.native(abs); } catch { /* missing, resolve the parent */ }
+  const parent = path.dirname(abs);
+  return parent === abs ? abs : path.join(toAbsReal(parent, '.'), path.basename(abs));
 }
 
 export function getOrCreateSummaries(knowledgeDir: string, projectRoot: string): SummariesData {
@@ -29,7 +35,8 @@ export function getOrCreateSummaries(knowledgeDir: string, projectRoot: string):
       const storage = JSON.parse(fs.readFileSync(summariesPath, 'utf8')) as SummariesDataStorage;
       const files = new Map<string, FileSummary>();
       for (const [key, value] of Object.entries(storage.files)) {
-        const absKey = toAbsReal(projectRoot, key);
+        // Only Windows treats `\` as a separator, so a base written there would lose these entries elsewhere
+        const absKey = toAbsReal(projectRoot, key.replace(/\\/g, '/'));
         const existing = files.get(absKey);
         if (
           !existing ||

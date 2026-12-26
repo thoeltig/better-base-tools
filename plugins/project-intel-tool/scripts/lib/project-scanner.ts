@@ -2,10 +2,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
 import { getOrCreateSummaries, writeSummaries, markFilesAsDeleted, isSummariesFile, toAbsReal } from './summary-merger.js';
-import { FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE, ScanConfig, SubKnowledgeRef, SummariesData } from '../types.js';
+import { FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE, SubKnowledgeRef, SummariesData } from '../types.js';
 import { buildFileMap } from './file-map.js';
 import type { FileRefs } from './file-map.js';
 import { acquireLockWithWait, releaseLock } from './lock.js';
+import { loadKnowledgeConfig } from './knowledge-config.js';
+import { PathRules } from './path-rules.js';
 
 const SCAN_LOCK_TIMEOUT_MS = 10_000;
 
@@ -71,9 +73,21 @@ function withCurrentStructure(existing: FileSummary, fm: FileRefs, refs: string[
   return entry;
 }
 
+/** The summaries lock of a knowledge base is held by another process past the wait limit. */
+export class ScanLockTimeoutError extends Error {
+  constructor(readonly knowledgeDir: string, readonly timeoutMs: number) {
+    super(`Summaries lock in ${knowledgeDir} not released within ${timeoutMs}ms`);
+    this.name = 'ScanLockTimeoutError';
+  }
+}
+
 export interface ScanResult {
   filesToScan: string[];
   subKnowledge: SubKnowledgeRef[];
+  /** Stored and detected refs the parent config does not hide; the ones a tree scan may follow. */
+  activeSubKnowledge: SubKnowledgeRef[];
+  /** Problems of the base config that did not stop the scan. */
+  warnings: string[];
   projectStats: {
     knowledgeDir: string;
     totalFilesInKnowledge: number;
@@ -90,18 +104,7 @@ interface Files {
   deleted: string[];
 }
 
-const IGNORED_DIRS = new Set([
-  'node_modules', 'dist', 'build', '.next', '__pycache__', 'target',
-  'bin', 'obj', '.git', '.svn', 'coverage', '.pytest_cache', '.venv',
-  'venv', '.env', '.idea', '.meteor', '.angular', '.vscode', '.vs',
-  'vendor', 'tmp', '.cache',
-]);
-
-function shouldIgnore(name: string): boolean {
-  return IGNORED_DIRS.has(name);
-}
-
-function isWithinDir(filePath: string, dir: string): boolean {
+export function isWithinDir(filePath: string, dir: string): boolean {
   const rel = path.relative(dir, filePath);
   return !rel.startsWith('..') && !path.isAbsolute(rel);
 }
@@ -110,29 +113,19 @@ function isPathExcluded(absPath: string, excludeAbsPaths: string[]): boolean {
   return excludeAbsPaths.some(excl => isWithinDir(absPath, excl));
 }
 
-function resolveConfigPaths(
-  includePaths: string[],
-  excludePaths: string[],
-  location: string
-): { includes: string[]; excludes: string[] } {
-  const base = toAbsReal(location, '.');
-  const excludes = excludePaths
-    .map(p => toAbsReal(base, p))
-    .filter(p => isWithinDir(p, base));
-  const includes = includePaths
-    .map(p => toAbsReal(base, p))
-    .filter(p => isWithinDir(p, base))
-    .filter(p => !excludes.some(excl => isWithinDir(p, excl)));
-  return { includes, excludes };
+// Git must run where the scanned folder lives: a nested repo or non-repo folder differs from the process cwd.
+function gitCwdOf(location: string): string {
+  try { return fs.statSync(location).isDirectory() ? location : path.dirname(location); }
+  catch { return path.dirname(location); }
 }
 
-function isGitRepository(): boolean {
-  try { execSync('git rev-parse --git-dir', { stdio: 'ignore' }); return true; }
+function isGitRepository(cwd: string): boolean {
+  try { execSync('git rev-parse --git-dir', { stdio: 'ignore', cwd }); return true; }
   catch { return false; }
 }
 
-function getGitRoot(): string {
-  return execSync('git rev-parse --show-toplevel', { encoding: 'utf-8' }).trim();
+function getGitRoot(cwd: string): string {
+  return execSync('git rev-parse --show-toplevel', { encoding: 'utf-8', cwd }).trim();
 }
 
 function toRelative(absPath: string, projectRoot: string): string {
@@ -147,16 +140,16 @@ function getSummaryFileMap(summaries: SummariesData): Map<string, Date> {
   return map;
 }
 
-function getFilesFromGit(location: string, summaries: SummariesData, projectRoot: string, excludeAbsPaths: string[]): Files {
+function getFilesFromGit(location: string, summaries: SummariesData, projectRoot: string, rules: PathRules): Files {
   const files: Files = { new: [], modified: [], deleted: [] };
+  const cwd = gitCwdOf(location);
   try {
-    const gitRoot = getGitRoot();
+    const gitRoot = getGitRoot(cwd);
     const gitLocation = location.replace(/\\/g, '/');
-    const tracked = execSync(`git -c core.quotepath=false ls-files --full-name -- "${gitLocation}"`, { encoding: 'utf-8' })
+    const tracked = execSync(`git -c core.quotepath=false ls-files --full-name -- "${gitLocation}"`, { encoding: 'utf-8', cwd })
       .trim().split('\n').filter(Boolean)
-      .filter(f => !f.split('/').some(shouldIgnore))
       .map(f => toAbsReal(projectRoot, path.resolve(gitRoot, f)))
-      .filter(absPath => !isPathExcluded(absPath, excludeAbsPaths));
+      .filter(absPath => !rules.isExcluded(absPath));
 
     const summaryMap = getSummaryFileMap(summaries);
     if (summaryMap.size === 0) {
@@ -169,7 +162,7 @@ function getFilesFromGit(location: string, summaries: SummariesData, projectRoot
 
     const output = execSync(
       `git -c core.quotepath=false log --format=%ai --name-only --since="${since.toISOString()}" -- "${gitLocation}"`,
-      { encoding: 'utf-8' }
+      { encoding: 'utf-8', cwd }
     );
 
     const modifiedMap = new Map<string, Date>();
@@ -178,9 +171,9 @@ function getFilesFromGit(location: string, summaries: SummariesData, projectRoot
       if (!line) continue;
       if (line.match(/^\d{4}-\d{2}-\d{2}/)) {
         currentDate = new Date(line);
-      } else if (currentDate && !line.split('/').some(shouldIgnore)) {
+      } else if (currentDate) {
         const absPath = toAbsReal(projectRoot, path.resolve(gitRoot, line));
-        if (isPathExcluded(absPath, excludeAbsPaths)) continue;
+        if (rules.isExcluded(absPath)) continue;
         const lastUpdated = summaryMap.get(absPath);
         if ((!lastUpdated || lastUpdated < currentDate) && !modifiedMap.has(absPath) && fs.existsSync(absPath)) {
           modifiedMap.set(absPath, currentDate);
@@ -208,41 +201,57 @@ function scanDirRecursive(
   dir: string,
   filePaths: Map<string, Date>,
   projectRoot: string,
-  excludeAbsPaths: string[] = []
+  rules: PathRules
 ): void {
   try {
     for (const entry of fs.readdirSync(dir)) {
-      if (shouldIgnore(entry) || entry === KNOWLEDGE_DIRECTORY) continue;
       const fullPath = path.join(dir, entry);
+      if (!rules.shouldDescend(fullPath)) continue;
       const stat = fs.statSync(fullPath);
       if (stat.isDirectory()) {
-        if (isPathExcluded(fullPath, excludeAbsPaths)) continue;
-        scanDirRecursive(fullPath, filePaths, projectRoot, excludeAbsPaths);
+        scanDirRecursive(fullPath, filePaths, projectRoot, rules);
       } else if (stat.isFile()) {
-        filePaths.set(toAbsReal(projectRoot, fullPath), stat.mtime);
+        const realPath = toAbsReal(projectRoot, fullPath);
+        // Keys are real paths (junctions resolved) and the stray-entry check tests those, so both must pass
+        if (!rules.isExcluded(fullPath) && !rules.isExcluded(realPath)) filePaths.set(realPath, stat.mtime);
       }
     }
   } catch {}
 }
 
+/** Files below a folder, or the file itself when the scan target is a single included file. */
+function collectFsFiles(target: string, projectRoot: string, rules: PathRules): Map<string, Date> {
+  const found = new Map<string, Date>();
+  const stat = fs.statSync(target);
+  if (stat.isFile()) {
+    if (!rules.isExcluded(target)) found.set(toAbsReal(projectRoot, target), stat.mtime);
+  } else {
+    scanDirRecursive(target, found, projectRoot, rules);
+  }
+  return found;
+}
+
 // Finds nested `.knowledge` dirs without descending into them; used to keep sub-projects' files
 // out of the parent scan and to let query aggregate sub-knowledge before any top-level scan exists.
+// A folder the rules exclude hides the bases below it.
 export function discoverSubKnowledge(
   location: string,
   projectRoot: string,
-  excludeAbsPaths: string[] = []
+  rules: PathRules = PathRules.defaults(projectRoot)
 ): SubKnowledgeRef[] {
   const refs: SubKnowledgeRef[] = [];
   const walk = (dir: string): void => {
     let entries: string[];
     try { entries = fs.readdirSync(dir); } catch { return; }
     for (const entry of entries) {
-      if (shouldIgnore(entry) || entry === KNOWLEDGE_DIRECTORY) continue;
+      if (entry === KNOWLEDGE_DIRECTORY) continue;
       const fullPath = path.join(dir, entry);
+      if (!rules.shouldDescend(fullPath)) continue;
       let stat: fs.Stats;
       try { stat = fs.statSync(fullPath); } catch { continue; }
-      if (!stat.isDirectory() || isPathExcluded(fullPath, excludeAbsPaths)) continue;
+      if (!stat.isDirectory()) continue;
       if (fs.existsSync(path.join(fullPath, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE))) {
+        if (rules.isExcluded(fullPath)) continue;
         refs.push({
           location: toRelative(fullPath, projectRoot),
           knowledgeDir: toRelative(path.join(fullPath, KNOWLEDGE_DIRECTORY), projectRoot),
@@ -260,12 +269,11 @@ function getFilesFromFileSystem(
   location: string,
   summaries: SummariesData,
   projectRoot: string,
-  excludeAbsPaths: string[] = []
+  rules: PathRules
 ): Files {
   const files: Files = { new: [], modified: [], deleted: [] };
   try {
-    const fsFiles = new Map<string, Date>();
-    scanDirRecursive(location, fsFiles, projectRoot, excludeAbsPaths);
+    const fsFiles = collectFsFiles(location, projectRoot, rules);
 
     const summaryMap = getSummaryFileMap(summaries);
     if (summaryMap.size === 0) {
@@ -289,6 +297,16 @@ function getFilesFromFileSystem(
   } catch {
     return files;
   }
+}
+
+/** Outermost knowledge base strictly between projectRoot and location (inclusive), which discoverSubKnowledge cannot see. */
+function enclosingSubKnowledge(location: string, projectRoot: string): SubKnowledgeRef | undefined {
+  let found: string | undefined;
+  for (let dir = location; isWithinDir(dir, projectRoot) && path.relative(projectRoot, dir) !== ''; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE))) found = dir;
+  }
+  if (!found) return undefined;
+  return { location: toRelative(found, projectRoot), knowledgeDir: toRelative(path.join(found, KNOWLEDGE_DIRECTORY), projectRoot) };
 }
 
 export function findKnowledgeDir(location: string): string | undefined {
@@ -325,69 +343,106 @@ export function aggregateSubKnowledgeStats(refs: SubKnowledgeRef[], projectRoot:
 }
 
 // Holds the summaries lock across the whole read-modify-write so parallel sessions, hooks and
-// submit_analysis cannot overwrite each other's changes. Rejects when the lock is not free in time.
+// submit_analysis cannot overwrite each other's changes. Rejects with ScanLockTimeoutError when the lock is not
+// free in time and with KnowledgeConfigError when the base's config.json is unusable.
 export async function scanProject(
   location: string,
   knowledgeDir: string,
-  scanConfig: ScanConfig,
   lockTimeoutMs: number = SCAN_LOCK_TIMEOUT_MS
 ): Promise<ScanResult> {
-  if (!fs.existsSync(knowledgeDir)) return scanProjectUnlocked(location, knowledgeDir, scanConfig);
+  if (!fs.existsSync(knowledgeDir)) return scanProjectUnlocked(location, knowledgeDir);
   if (!await acquireLockWithWait(knowledgeDir, lockTimeoutMs)) {
-    throw new Error(`Summaries lock in ${knowledgeDir} not released within ${lockTimeoutMs}ms`);
+    throw new ScanLockTimeoutError(knowledgeDir, lockTimeoutMs);
   }
   try {
-    return scanProjectUnlocked(location, knowledgeDir, scanConfig);
+    return scanProjectUnlocked(location, knowledgeDir);
   } finally {
-    releaseLock();
+    releaseLock(knowledgeDir);
   }
 }
 
-function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig: ScanConfig): ScanResult {
+/** Sub-projects whose own knowledge base exists; a ref whose summaries file is gone belongs to the parent again. */
+function ownedSubProjectPaths(refs: SubKnowledgeRef[], projectRoot: string): string[] {
+  return refs
+    .filter(r => fs.existsSync(path.join(path.resolve(projectRoot, r.knowledgeDir), SUMMARIES_FILE)))
+    .map(r => path.resolve(projectRoot, r.location));
+}
+
+/** Where the scan location and an included path overlap; undefined when they are disjoint. */
+function includeScanTarget(include: string, location: string): string | undefined {
+  if (isWithinDir(include, location)) return include;
+  return isWithinDir(location, include) ? location : undefined;
+}
+
+function collectFiles(location: string, summaries: SummariesData, projectRoot: string, rules: PathRules, includeAbsPaths: string[]): Files {
+  if (!isGitRepository(gitCwdOf(location))) return getFilesFromFileSystem(location, summaries, projectRoot, rules);
+  const files = getFilesFromGit(location, summaries, projectRoot, rules);
+  // Git lists tracked files only; walk the included paths to pick up untracked and gitignored ones
+  for (const include of includeAbsPaths) {
+    const target = includeScanTarget(include, location);
+    if (!target || !fs.existsSync(target)) continue;
+    const inclFiles = getFilesFromFileSystem(target, summaries, projectRoot, rules);
+    files.new.push(...inclFiles.new);
+    files.modified.push(...inclFiles.modified);
+    files.deleted.push(...inclFiles.deleted);
+  }
+  return files;
+}
+
+function emptyScanResult(knowledgeDir: string, summaries: SummariesData, active: SubKnowledgeRef[], warnings: string[]): ScanResult {
+  return {
+    filesToScan: [],
+    subKnowledge: summaries.subKnowledge,
+    activeSubKnowledge: active,
+    warnings,
+    projectStats: { knowledgeDir, totalFilesInKnowledge: summaries.files.size, numberOfFilesToScan: 0, changedFilesCount: 0, unanalyzedFilesCount: 0, extensionCountsOfFilesToScan: {} },
+  };
+}
+
+/** Refs found around the scan location that the stored list does not know yet; stored refs come first. */
+function mergeBoundaryRefs(stored: SubKnowledgeRef[], resolvedLocation: string, projectRoot: string, rules: PathRules): SubKnowledgeRef[] {
+  const merged = [...stored];
+  const enclosingRef = enclosingSubKnowledge(fs.statSync(resolvedLocation).isDirectory() ? resolvedLocation : path.dirname(resolvedLocation), projectRoot);
+  const known = new Set(merged.map(r => r.knowledgeDir));
+  for (const ref of [...(enclosingRef ? [enclosingRef] : []), ...discoverSubKnowledge(resolvedLocation, projectRoot, rules)]) {
+    if (known.has(ref.knowledgeDir)) continue;
+    merged.push(ref);
+    known.add(ref.knowledgeDir);
+  }
+  return merged;
+}
+
+function scanProjectUnlocked(location: string, knowledgeDir: string): ScanResult {
   const projectRoot = toAbsReal(path.dirname(knowledgeDir), '.');
+  const config = loadKnowledgeConfig(knowledgeDir, projectRoot);
+  const configRules = new PathRules(
+    projectRoot,
+    { includes: config.include, excludes: config.exclude, ignoredDirs: config.ignoredDirs },
+    [path.join(projectRoot, path.basename(knowledgeDir))]
+  );
   const summaries = getOrCreateSummaries(knowledgeDir, projectRoot);
   const resolvedLocation = toAbsReal(location, '.');
+  const isFollowable = (r: SubKnowledgeRef): boolean => !configRules.isExcluded(path.resolve(projectRoot, r.location));
 
   if (!fs.existsSync(resolvedLocation)) {
-    return {
-      filesToScan: [],
-      subKnowledge: summaries.subKnowledge,
-      projectStats: { knowledgeDir, totalFilesInKnowledge: summaries.files.size, numberOfFilesToScan: 0, changedFilesCount: 0, unanalyzedFilesCount: 0, extensionCountsOfFilesToScan: {} },
-    };
+    return emptyScanResult(knowledgeDir, summaries, summaries.subKnowledge.filter(isFollowable), config.warnings);
   }
 
-  const detectedSubKnowledge: SubKnowledgeRef[] = [...summaries.subKnowledge];
-  let files: Files;
+  const detectedSubKnowledge = mergeBoundaryRefs(summaries.subKnowledge, resolvedLocation, projectRoot, configRules);
+  const subProjectPaths = ownedSubProjectPaths(detectedSubKnowledge, projectRoot);
+  const rules = configRules.withHardExcludes(subProjectPaths);
 
-  const { includes: includeAbsPaths, excludes: excludeAbsPaths } = resolveConfigPaths(
-    scanConfig.includePaths, scanConfig.excludePaths, resolvedLocation
-  );
-  const baseExcludePaths = [...excludeAbsPaths, path.resolve(knowledgeDir)];
-  const boundaryRefs = discoverSubKnowledge(resolvedLocation, projectRoot, baseExcludePaths);
-  const knownKnowledgeDirs = new Set(detectedSubKnowledge.map(r => r.knowledgeDir));
-  for (const ref of boundaryRefs) {
-    if (!knownKnowledgeDirs.has(ref.knowledgeDir)) {
-      detectedSubKnowledge.push(ref);
-      knownKnowledgeDirs.add(ref.knowledgeDir);
-    }
-  }
-  const allExcludePaths = [...baseExcludePaths, ...boundaryRefs.map(r => path.resolve(projectRoot, r.location))];
+  // A location inside a sub-project belongs to that sub base; the excludes only apply below the start folder
+  const files: Files = isPathExcluded(resolvedLocation, subProjectPaths)
+    ? { new: [], modified: [], deleted: [] }
+    : collectFiles(resolvedLocation, summaries, projectRoot, rules, config.include);
 
-  if (isGitRepository()) {
-    files = getFilesFromGit(resolvedLocation, summaries, projectRoot, allExcludePaths);
-    for (const inclPath of includeAbsPaths) {
-      if (fs.existsSync(inclPath)) {
-        const inclFiles = getFilesFromFileSystem(inclPath, summaries, projectRoot, allExcludePaths);
-        files.new.push(...inclFiles.new);
-        files.modified.push(...inclFiles.modified);
-        files.deleted.push(...inclFiles.deleted);
-      }
-    }
-  } else {
-    files = getFilesFromFileSystem(resolvedLocation, summaries, projectRoot, allExcludePaths);
-  }
-
-  files.deleted = [...new Set(files.deleted)];
+  // Entries that are excluded now (a sub-project took them over, the config changed) are not rediscovered as
+  // deleted by git mode, which only lists tracked files
+  const strayEntries = [...summaries.files.entries()]
+    .filter(([absPath, v]) => !v.deleted && rules.isExcluded(absPath))
+    .map(([absPath]) => absPath);
+  files.deleted = [...new Set([...files.deleted, ...strayEntries])];
 
   if (files.deleted.length > 0) {
     markFilesAsDeleted(files.deleted, summaries, knowledgeDir, projectRoot);
@@ -446,6 +501,8 @@ function scanProjectUnlocked(location: string, knowledgeDir: string, scanConfig:
   return {
     filesToScan: unique,
     subKnowledge: summaries.subKnowledge,
+    activeSubKnowledge: summaries.subKnowledge.filter(isFollowable),
+    warnings: config.warnings,
     projectStats: {
       knowledgeDir,
       totalFilesInKnowledge: [...summaries.files.values()].filter(f => !f.deleted).length,

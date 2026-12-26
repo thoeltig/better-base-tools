@@ -8,9 +8,12 @@ import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import * as fs from 'fs';
 import * as path from 'path';
-import { scanProject, findKnowledgeDir, discoverSubKnowledge } from './lib/project-scanner.js';
-import { mergeSamplingResults, toAbsReal } from './lib/summary-merger.js';
+import { findKnowledgeDir, discoverSubKnowledge } from './lib/project-scanner.js';
+import { toAbsReal } from './lib/summary-merger.js';
+import { scanKnowledgeTree, collectKnowledgeBases, combinedFilesToScan, mergeRoutedResults, describeSkippedBase } from './lib/knowledge-tree.js';
+import type { ScannedBase } from './lib/knowledge-tree.js';
 import { runSampling, writeBatchFiles } from './lib/sampler.js';
+import { removeBatchDirectory } from './lib/batch-files.js';
 import {
   ENV_MAX_BATCH_TOKENS,
   ENV_CHARS_PER_TOKEN,
@@ -34,13 +37,23 @@ import {
 import { generateQueryOutput, outputToFluentText, query } from './lib/query-engine.js';
 import { parseKeywords } from './lib/query-keywords.js';
 import { prepareAnalysisBatches } from './lib/analysis-batch.js';
-import { acquireLock, acquireLockWithWait, releaseLock } from './lib/lock.js';
-import { getExcludePaths, getIncludePaths, parseConfigArg, parseConfigArgRecord } from './lib/config.js';
+import { acquireLock, releaseLock, releaseAllLocks } from './lib/lock.js';
+import { parseConfigArg, parseConfigArgRecord } from './lib/config.js';
+
+/** Plugin version from scripts/package.json, which every release bumps, so the MCP overview matches plugin.json. */
+function readServerVersion(): string {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  } catch (err: unknown) {
+    console.error(`project-intel-mcp-server: cannot read version from package.json: ${err instanceof Error ? err.message : String(err)}`);
+    return 'unknown';
+  }
+}
 
 const server = new McpServer(
   { 
     name: 'project-intel-mcp-server', 
-    version: '1.7.1' 
+    version: readServerVersion() 
   },
   { 
     capabilities: { 
@@ -68,8 +81,6 @@ const SUBMIT_ANALYSIS_META = parseConfigArgRecord('submit-analysis-meta', 'PROJE
 const scanConfig: ScanConfig = {
   maxTokensPerBatch: parseInt(parseConfigArg('max-batch-tokens', ENV_MAX_BATCH_TOKENS, String(SAMPLING_TOKEN_BUDGET)), 10) || SAMPLING_TOKEN_BUDGET,
   charsPerToken: parseFloat(parseConfigArg('chars-per-token', ENV_CHARS_PER_TOKEN, String(DEFAULT_SCAN_CONFIG.charsPerToken))) || DEFAULT_SCAN_CONFIG.charsPerToken,
-  includePaths: getIncludePaths(),
-  excludePaths: getExcludePaths(),
 };
 
 const shutdownController = new AbortController();
@@ -82,7 +93,7 @@ async function shutdown(source: string): Promise<void> {
   try {
     console.error(`project-intel-mcp-server: Release resources`);
     shutdownController.abort();
-    releaseLock();
+    releaseAllLocks();
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`Error releasing resources from project-intel-mcp-server: ${message}`);
@@ -119,6 +130,22 @@ function createOutputMessage(msg: string, isError?: boolean | undefined): {
       }
     }]
   };
+}
+
+/** Config warnings of every scanned base, each prefixed with the base folder relative to the project root. */
+function configWarningsOf(scanned: ScannedBase[], projectRoot: string): string[] {
+  return scanned.flatMap(({ base, result }) => {
+    const folder = path.relative(projectRoot, base.projectRoot).replace(/\\/g, '/') || '.';
+    return result.warnings.map(w => `${folder}: ${w}`);
+  });
+}
+
+/** Lines for the scan output about bases that were not scanned and config problems; empty when there are none. */
+function scanNotes(skippedBases: string[], configWarnings: string[]): string[] {
+  return [
+    ...(skippedBases.length > 0 ? [`Not scanned: ${skippedBases.join('; ')}`] : []),
+    ...(configWarnings.length > 0 ? [`Config warnings: ${configWarnings.join('; ')}`] : []),
+  ];
 }
 
 function writeMcpLogLine(level: LoggingLevel, data: string, logger?: string): void {
@@ -227,62 +254,79 @@ server.registerTool(
     if (!root) {
       return createOutputMessage('No MCP roots available. Cannot determine project location.', true);
     }
+    // Set before the first await: the reentrant root lock no longer stops a second scan of this process
+    isScanning = true;
     try {
       const knowledgeDir = findKnowledgeDir(root) || path.join(root, KNOWLEDGE_DIRECTORY);
 
       if (!fs.existsSync(knowledgeDir)) fs.mkdirSync(knowledgeDir, { recursive: true });
+      try {
+        removeBatchDirectory(knowledgeDir);
+      } catch (err: unknown) {
+        writeMcpLogLine('warning', `scan — could not remove old batch files: ${err instanceof Error ? err.message : String(err)}`, 'scan');
+      }
 
-      const projectRoot = path.dirname(path.resolve(knowledgeDir));
+      const projectRoot = toAbsReal(path.dirname(knowledgeDir), '.');
       const scanLocation = args.scanLocation ? path.resolve(root, args.scanLocation) : root;
       if (!toAbsReal(scanLocation, '.').startsWith(toAbsReal(root, '.'))) {
         return createOutputMessage(`scanLocation must be within the project root: ${root}`, true);
       }
-      const scanResult = await scanProject(scanLocation, knowledgeDir, scanConfig);
-      const { filesToScan } = scanResult;
+      const skippedBases: string[] = [];
+      const scanned = await scanKnowledgeTree(scanLocation, knowledgeDir, (dir, err) => {
+        const skipped = describeSkippedBase(dir, err, projectRoot);
+        skippedBases.push(skipped);
+        writeMcpLogLine('warning', `scan — skipped ${skipped}`, 'scan');
+      });
+      const configWarnings = configWarningsOf(scanned, projectRoot);
+      configWarnings.forEach(w => writeMcpLogLine('warning', `scan — config ${w}`, 'scan'));
+      const notes = scanNotes(skippedBases, configWarnings);
+      const bases = scanned.map(s => s.base);
+      const filesToScan = combinedFilesToScan(scanned, projectRoot);
 
       if (filesToScan.length === 0) {
-        writeMcpLogLine('info', 'scan — up_to_date', 'scan');
-        return createOutputMessage('All files are up to date. Use query to search.');
+        writeMcpLogLine('info', `scan — up_to_date (${bases.length} knowledge base(s))`, 'scan');
+        return createOutputMessage(['All files are up to date. Use query to search.', ...notes].join('\n'));
       }
 
       if (USE_MCP_SAMPLING) {
         if (!acquireLock(knowledgeDir)) {
           return createOutputMessage('A scan is already in progress for this project.');
         }
-        isScanning = true;
         const samplerLog = (level: LoggingLevel, msg: string,) => writeMcpLogLine(level, msg, 'sampler');
         const onProgress = (done: number, total: number, msg: string) => reportProgress(extra, done, total, msg);
         try {
-          const batches = prepareAnalysisBatches(filesToScan, knowledgeDir, projectRoot, scanConfig);
+          const batches = prepareAnalysisBatches(filesToScan, bases, projectRoot, scanConfig);
+          const mergeLog = (level: LoggingLevel, msg: string) => writeMcpLogLine(level, msg, 'merge');
           await runSampling(
             batches,
             server,
-            knowledgeDir,
+            results => mergeRoutedResults(results, projectRoot, bases, mergeLog).then(() => undefined),
             projectRoot,
             shutdownController.signal,
             samplerLog,
             onProgress
           );
-          writeMcpLogLine('info', `scan complete — ${filesToScan.length} file(s) in ${batches.length} batch(es)`, 'scan');
-          return createOutputMessage(`Scan complete. Analysed ${filesToScan.length} file(s) in ${batches.length} batch(es). Use query to search.`);
+          writeMcpLogLine('info', `scan complete — ${filesToScan.length} file(s) in ${batches.length} batch(es) across ${bases.length} knowledge base(s)`, 'scan');
+          return createOutputMessage([`Scan complete. Analysed ${filesToScan.length} file(s) in ${batches.length} batch(es) across ${bases.length} knowledge base(s). Use query to search.`, ...notes].join('\n'));
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
           writeMcpLogLine('error', `scan error — ${message}`, 'scan');
           return createOutputMessage(message, true);
         } finally {
-          isScanning = false;
-          releaseLock();
+          releaseLock(knowledgeDir);
         }
       }
 
       // Subagent mode: pre-populate structural data, write batch task files, return for main model orchestration
-      const batches = prepareAnalysisBatches(filesToScan, knowledgeDir, projectRoot, scanConfig);
+      const batches = prepareAnalysisBatches(filesToScan, bases, projectRoot, scanConfig);
       const batchFiles = writeBatchFiles(batches, knowledgeDir, projectRoot);
       writeMcpLogLine('info', `scan — wrote ${batches.length} batch file(s) for subagent analysis`, 'scan');
       const analysisInstructions = {
         status: 'analysis_required',
         batchCount: batches.length,
         batchFiles,
+        ...(skippedBases.length > 0 ? { skippedBases } : {}),
+        ...(configWarnings.length > 0 ? { configWarnings } : {}),
         instruction:
           `You need to spawn ${batches.length} subagent(s) in total, to not exhaust the current environment only run 5-10 subagents in parallel at the same time. Ask the user first if this setup is good before proceeding. ` +
           'You should run them in parallel in the foreground, so the user can handle possible permission issues. For each path in "batchFiles", spawn one subagent with subagent_type "project-intel-analyst", which already carries the fast model, necessary tool access and analysis instructions. ' +
@@ -312,6 +356,8 @@ server.registerTool(
       const message = err instanceof Error ? err.message : String(err);
       writeMcpLogLine('error', `scan error — ${message}`, 'scan');
       return createOutputMessage(message, true);
+    } finally {
+      isScanning = false;
     }
   }
 );
@@ -340,20 +386,16 @@ if (!USE_MCP_SAMPLING) {
       }
       const knowledgeDir = findKnowledgeDir(root) || path.join(root, KNOWLEDGE_DIRECTORY);
 
-      if (!await acquireLockWithWait(knowledgeDir)) {
-        return createOutputMessage('Wait for write timed out, try again in 10s', true);
-      }
       try {
-        const projectRoot = path.dirname(path.resolve(knowledgeDir));
-        mergeSamplingResults(knowledgeDir, args.results as SamplingFileSummary[], projectRoot);
-        writeMcpLogLine('info', `submit_analysis — merged ${args.results.length} file(s)`, 'submit');
-        return createOutputMessage(`Analysis for ${args.results.length} files submitted successfully`);
+        const projectRoot = toAbsReal(path.dirname(knowledgeDir), '.');
+        const log = (level: LoggingLevel, msg: string) => writeMcpLogLine(level, msg, 'submit');
+        const merged = await mergeRoutedResults(args.results as SamplingFileSummary[], projectRoot, collectKnowledgeBases(knowledgeDir), log);
+        writeMcpLogLine('info', `submit_analysis — merged ${merged} of ${args.results.length} file(s)`, 'submit');
+        return createOutputMessage(`Analysis for ${merged} of ${args.results.length} files submitted successfully`);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         writeMcpLogLine('error', `submit_analysis error — ${message}`, 'submit');
         return createOutputMessage(message, true);
-      } finally {
-        releaseLock();
       }
     }
   );

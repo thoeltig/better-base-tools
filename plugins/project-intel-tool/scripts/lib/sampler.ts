@@ -3,7 +3,7 @@ import * as path from 'path';
 import { readFileClassified } from './file-map.js';
 import type { FileRefs } from './file-map.js';
 import { fileTypeLabel } from './filetype.js';
-import { mergeSamplingResults, toAbsReal } from './summary-merger.js';
+import { toAbsReal } from './summary-merger.js';
 import {
   SamplingBatch,
   SamplingFileSummary,
@@ -302,10 +302,13 @@ ${sections.text.join('\n\n')}${nonTextSection(sections.nonText, canReadFiles)}`;
 export type SamplerLog = (level: 'info' | 'warning' | 'error', msg: string) => void;
 export type SamplerProgress = (done: number, total: number, message: string) => Promise<void> | void;
 
+/** Receives the results of one batch; paths are relative to the project root. */
+export type SamplingSubmit = (results: SamplingFileSummary[]) => void | Promise<void>;
+
 export async function runSampling(
   batches: SamplingBatch[],
   server: McpServer,
-  knowledgeDir: string,
+  submit: SamplingSubmit,
   projectRoot: string,
   signal: AbortSignal,
   log: SamplerLog = () => {},
@@ -343,7 +346,7 @@ export async function runSampling(
       if (signal.aborted) { log('info', 'Aborted after response, discarding'); return; }
 
       if (response?.results) {
-        mergeSamplingResults(knowledgeDir, response.results as SamplingFileSummary[], projectRoot);
+        await submit(response.results as SamplingFileSummary[]);
         log('info', `Batch ${i + 1} saved: ${response.results.length} file(s)`);
       }
     } catch (err) {
@@ -364,14 +367,7 @@ export async function runSampling(
 
 export function writeBatchFiles(batches: SamplingBatch[], knowledgeDir: string, projectRoot: string): string[] {
   const batchDir = path.join(knowledgeDir, BATCHES_DIRECTORY);
-  if (fs.existsSync(batchDir)) {
-    for (const f of fs.readdirSync(batchDir)) {
-      if (/^batch-\d+\.txt$/.test(f))
-        try { fs.unlinkSync(path.join(batchDir, f)); } catch {}
-    }
-  } else {
-    fs.mkdirSync(batchDir, { recursive: true });
-  }
+  fs.mkdirSync(batchDir, { recursive: true });
   const noopLog: SamplerLog = () => {};
   // Behaviour instructions live in the project-intel-analyst agent definition, not in the batch file.
   return batches.map((batch, i) => {

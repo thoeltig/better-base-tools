@@ -12,7 +12,7 @@ import { KNOWLEDGE_DIRECTORY, SUMMARIES_FILE, SubKnowledgeRef } from '../types.j
 let root: string;
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pi-agg-')));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pi-agg-')));
 });
 
 afterEach(() => {

@@ -13,7 +13,7 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 let root: string;
 
 before(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'pit-binary-')));
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'pit-binary-')));
   writeFileSync(join(root, 'a.ts'), 'export const a = 1;\n');
   writeFileSync(join(root, 'logo.png'), PNG);
   writeFileSync(join(root, 'spec.pdf'), '%PDF-1.7\n');
@@ -62,7 +62,7 @@ describe('binary files in sampling mode', () => {
       },
     } as unknown as McpServer;
     const batch = { files: ['a.ts', 'logo.png'], fileRefs: {}, contextFiles: [], estimatedTokens: 0 };
-    await runSampling([batch], server, join(root, '.knowledge'), root, new AbortController().signal);
+    await runSampling([batch], server, () => {}, root, new AbortController().signal);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain('--- Files without text content ---\nContent not included. Summarise each file from its path and type only.');
     expect(prompts[0]).not.toContain('Read each file with a tool');

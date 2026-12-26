@@ -58,7 +58,7 @@ This means the tool is useful from the moment it is installed, because file stru
 
 ## Session Start
 
-The session start hook runs `scanProject` automatically on every session. It detects new, modified, and deleted files via git log or filesystem mtime, writes updated structural data for all changed and new files, marks missing files as deleted in the knowledge base, and then reports status and injects instructions into the model's context.
+The session start hook runs `scanProject` automatically on every session, for the current folder's knowledge base and every nested knowledge base. It detects new, modified, and deleted files via git log or filesystem mtime (git runs in each base's own folder, so nested repositories are detected too), writes updated structural data for all changed and new files, marks missing files as deleted in the knowledge base, and then reports status and injects instructions into the model's context.
 
 **What the model receives at session start:**
 
@@ -72,7 +72,9 @@ You should always use the 'query' MCP tool to explore the project because it wil
 File map and structural information are automatically updated, descriptions might need a reevaluation after file changes to check if the content still matches the summaries: 65 file summaries available, 10 file(s) changed, 1 file(s) without AI analysis
 ```
 
-**Status fields:** `N file summaries available` counts files with structural data in the knowledge base. `N file(s) changed` counts files where git or mtime shows changes since last scan. Structural data is already updated for these files, but semantic fields (summary, role, technologies) may be stale. `N file(s) without AI analysis` counts files that have structural data only, with semantic fields not yet populated. When nested sub-project `.knowledge/` bases exist anywhere below the current directory (counted recursively), the file count folds them in and reports the directory count, e.g. `648 file summaries available across 3 knowledge directories`. If the current directory has no knowledge base of its own yet but nested sub-projects do, the "not yet generated" message reports the nested total instead, e.g. `Project knowledge not yet generated in current folder but 619 file summaries available across 2 sub knowledge directories` — so the model knows there is data to `query` even though the local status looks empty.
+**Status fields:** `N file summaries available` counts files with structural data in the knowledge base. `N file(s) changed` counts files where git or mtime shows changes since last scan. Structural data is already updated for these files, but semantic fields (summary, role, technologies) may be stale. `N file(s) without AI analysis` counts files that have structural data only, with semantic fields not yet populated. When nested sub-project `.knowledge/` bases exist anywhere below the current directory (counted recursively), the file count, the changed count and the without-analysis count fold them in and the directory count is reported, e.g. `648 file summaries available across 3 knowledge directories`. If the current directory has no knowledge base of its own yet but nested sub-projects do, the "not yet generated" message reports the nested total instead, e.g. `Project knowledge not yet generated in current folder but 619 file summaries available across 2 sub knowledge directories` — so the model knows there is data to `query` even though the local status looks empty.
+
+A nested base that could not be checked is listed with the reason, e.g. `1 knowledge directory not checked: sub (in use by another session)` or `. (.knowledge/config.json: invalid JSON ...)` for an invalid [config](#knowledge-base-config).
 
 If the session start hook fails, for example because the MCP server is not correctly registered or the build is missing, the hook outputs: `Knowledge check failed — Could not check project knowledge status. Most likely an issue with the MCP server.`
 
@@ -137,13 +139,15 @@ Runs AI analysis on all new, modified, and unanalyzed files and populates semant
 | `scanLocation` | Sub-folder to analyze relative to project root | Entire project |
 
 **What it does:**
-1. Calls `scanProject` (same as session start): structural data updated, missing files soft-deleted
-2. Collects all files needing AI analysis: new files, modified files, files without semantic data
+1. Calls `scanProject` for the project and every nested knowledge base (same as session start): structural data updated, missing files soft-deleted
+2. Collects all files needing AI analysis from all these bases: new files, modified files, files without semantic data
 3. Parses each file to build a dependency graph (imports → refs between files in the scan set)
 4. Groups files by import cohesion (union-find) and topologically sorts within each group so dependencies are analyzed before dependents
 5. Injects already-analyzed dependencies as additional cross file context into each batch prompt
 6. Runs AI analysis per batch (see Scan Modes below)
-7. Merges semantic results into `.knowledge/summaries.json`
+7. Merges each semantic result into the `.knowledge/summaries.json` of the knowledge base that owns the file (the deepest one containing it)
+
+A top-level scan folds in nested knowledge bases: their files are batched together with the top-level files, so scanning in every sub-project is not needed. With `scanLocation` inside a sub-project only that sub-project's base (and bases below it) is scanned.
 
 Files are grouped by import cohesion: files that import each other or share an already-summarized dependency form a component via union-find. Within each component, files are topologically sorted so dependencies come before dependents. Components are packed into batches greedily by token budget; oversized components split in topological order. This ensures files that reference each other are analyzed together and each file's dependencies are visible — either as file content earlier in the same batch or as context summaries from a prior batch.
 
@@ -173,6 +177,8 @@ When MCP sampling is disabled, scan writes batch files to `.knowledge/batches/` 
 ```
 
 Each batch file contains the output schema, the compact content of the files to analyse, and the summaries of related files as additional context. Files without text content (images, PDF, Office documents, other binaries) are not inlined: they are listed at the end under `--- Files without text content ---` as `<file path="…" type="image/png" bytes="…"/>` with a one-line note to read them with a tool that supports their type, or to summarise them from path and type otherwise. Apart from that note the batch carries no behavioural instructions — those live in the bundled `project-intel-analyst` agent. This mode works in all harnesses that support subagents. Alternatively the main agent can process the files and submit the analysis directly.
+
+Batch files hold full copies of source files and are temporary. Every scan deletes the batch folder before it writes new batch files, and a session end hook deletes the folder when the session closes. Add `.knowledge/batches/` to `.gitignore` so a batch folder left by an interrupted session is never committed.
 
 #### The `project-intel-analyst` agent
 
@@ -212,7 +218,7 @@ This mode requires the harness to support MCP sampling. The `submit_analysis` to
 ```
 
 The top four fields (`sizeChars`, `lineCount`, `exports`, `imports`) are always populated by session start. `imports` is a map of source path or package name to a list of imported names (e.g. `{"zod": ["z"], "src/lib/types.ts": ["SamplingBatch"]}`) for TypeScript/JavaScript; C# `using` directives resolve to file-path imports with named bindings where a match is found; unresolved namespace entries remain as namespace keys with empty arrays. `refs` captures intra-project file path mentions without named bindings: side-effect imports, dynamic `import()`, `require()` calls, and path mentions in markdown or text files. The semantic fields (`summary`, `role`, `technologies`) require scan. `analysisDelta` appears only when the file has been modified since its last semantic analysis. Internal fields (`sizeCharsWhenAnalysed`, `lineCountWhenAnalysed`, `searchTags`) are stored in the knowledge base but excluded from query output.
-Knowledge is stored at `.knowledge/summaries.json`. For monorepos or projects with sub-projects that have their own `.knowledge/` directories, query automatically aggregates across the entire nested tree of sub-project knowledge bases — recursing to any depth by following each base's recorded sub-knowledge refs. This works even before a top-level knowledge base has been scanned, since the first level of nested `.knowledge/` directories is discovered directly. Scanning from a location above such sub-projects creates its own top-level knowledge base and excludes the sub-projects' files entirely; scan inside a sub-project directory to update its knowledge base.
+Knowledge is stored at `.knowledge/summaries.json`. For monorepos or projects with sub-projects that have their own `.knowledge/` directories, query automatically aggregates across the entire nested tree of sub-project knowledge bases — recursing to any depth by following each base's recorded sub-knowledge refs. This works even before a top-level knowledge base has been scanned, since the first level of nested `.knowledge/` directories is discovered directly. A top-level scan also analyses the nested knowledge bases and writes each result to the base that owns the file; the top-level base never stores the files of a sub-project. Session start counts changes in nested bases, and git detection runs per base folder.
 
 ---
 
@@ -224,7 +230,7 @@ Semantic data (summary, role, technologies) can become stale when files change. 
 
 Good triggers for a re-scan are when session start reports a significant number of changed files, when query results feel outdated or miss recent additions, or after major structural changes such as a new subsystem or large refactor.
 
-gitignore already defines what is relevant for the project. The include and exclude environment variables let you expand or restrict this further.
+gitignore already defines what is relevant for the project. The `include`, `exclude` and `ignoredDirs` keys of the [knowledge base config](#knowledge-base-config) let you expand or restrict this further.
 
 ---
 
@@ -264,13 +270,38 @@ All settings are configurable as environment variables or CLI arguments (`--name
 | `PROJECT_INTEL_TOOL_MCP_LOGGING` | `--mcp-logging` | Enable MCP logging protocol (stderr fallback otherwise) | `false` |
 | `PROJECT_INTEL_TOOL_MAX_BATCH_TOKENS` | `--max-batch-tokens` | Max tokens per analysis batch | `75000` |
 | `PROJECT_INTEL_TOOL_CHARS_PER_TOKEN` | `--chars-per-token` | Char-to-token ratio for budget estimation | `2.5` |
-| `PROJECT_INTEL_TOOL_INCLUDE_PATHS` | `--include` | Comma-separated extra paths to include in scan | |
-| `PROJECT_INTEL_TOOL_EXCLUDE_PATHS` | `--exclude` | Comma-separated paths to exclude from scan | |
 | `PROJECT_INTEL_TOOL_MCP_ANNOTATIONS_USER_AUDIENCE` | `--user-audience` | Append a compact human-readable summary to tool results (e.g. `"Found 9 knowledge entries"`). Requires the harness to honour `annotations.audience`; when unsupported the summary is also visible to the model as redundant context. | `false` |
 | `PROJECT_INTEL_TOOL_MCP_STRUCTURED_CONTENT` | `--mcp-structured-content` | Include raw result objects as `structuredContent` in tool responses alongside `content[]`. Some harnesses surface `structuredContent` instead of `content[]`, which re-wraps text and escapes newlines — leave disabled unless your harness handles both correctly. | `false` |
 | `PROJECT_INTEL_TOOL_SCAN_META` | `--scan-meta` | JSON object merged into the `_meta` field of the `scan` tool registration. Use for harness-specific flags, e.g. `{"anthropic/maxResultSizeChars":500000}`. | `{}` |
 | `PROJECT_INTEL_TOOL_QUERY_META` | `--query-meta` | JSON object merged into the `_meta` field of the `query` tool registration. Replaces the previously hardcoded `anthropic/maxResultSizeChars` and `anthropic/alwaysLoad` defaults. | `{}` |
 | `PROJECT_INTEL_TOOL_SUBMIT_ANALYSIS_META` | `--submit-analysis-meta` | JSON object merged into the `_meta` field of the `submit_analysis` tool registration. Same format as `PROJECT_INTEL_TOOL_QUERY_META`. | `{}` |
+
+### Knowledge base config
+
+Which files a base scans is configured per knowledge base in `.knowledge/config.json`. The file is optional and is never created automatically. The scan tool, both hooks and every nested knowledge base each read the file of the base they scan, so the same setting means the same thing wherever the scan starts. All keys are optional:
+
+```json
+{
+  "include": ["tools", "generated/keep", "node_modules/our-fork"],
+  "exclude": ["src/generated", "docs\\archive"],
+  "ignoredDirs": ["node_modules", "dist", "build", "vendor"]
+}
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `include` | Files or folders to scan even when an exclude or an ignored folder would drop them; untracked and gitignored files inside them are picked up in git repositories too | none |
+| `exclude` | Files or folders to skip | none |
+| `ignoredDirs` | Folder **names** skipped at any depth, case-insensitive on Windows. When present the list **replaces** the defaults; `[]` ignores nothing (besides `.git` and `.knowledge`, which are never scanned) | `node_modules`, `dist`, `build`, `.next`, `__pycache__`, `target`, `bin`, `obj`, `.git`, `.svn`, `coverage`, `.pytest_cache`, `.venv`, `venv`, `.env`, `.idea`, `.meteor`, `.angular`, `.vscode`, `.vs`, `vendor`, `tmp`, `.cache` |
+
+- **Paths** are relative to the folder that contains `.knowledge` (not to `scanLocation`), accept `/` and `\`, and must stay inside that folder. A path outside it is dropped with a warning.
+- **Include wins, the deepest rule wins.** For each file the deepest `include` and the deepest `exclude` containing it are compared: the file is skipped when the exclude is deeper, and scanned when the include is deeper or both are equally deep. Ignored folder names only count for the path segments **below** the deepest include, so `"include": ["tools"]` scans `tools/` although `tools` could be ignored, but still skips `tools/node_modules`.
+- **Invalid config** (invalid JSON, a root that is not an object, a key that is not an array of non-empty strings) means that base is **not scanned** and is reported with the file path and the reason, at session start and in the `scan` output. Nested bases are still scanned, also below a skipped root. Unknown keys and paths outside the base are only warnings, shown in the `scan` output.
+- **Nested bases** each have their own file and their own root; the config of a parent does not apply to them.
+- **A parent exclude hides nested bases:** a nested knowledge base inside a folder the parent excludes is not discovered and its stored reference is not followed by a scan.
+- Entries of files that are excluded by a changed config are marked deleted in the base on the next scan.
+
+The earlier `PROJECT_INTEL_TOOL_INCLUDE_PATHS` / `PROJECT_INTEL_TOOL_EXCLUDE_PATHS` variables and `--include` / `--exclude` arguments are no longer read. Session start warns while one of the variables is still set; move the paths to `include` / `exclude` in `.knowledge/config.json`, relative to the knowledge base folder.
 
 ### Read capacity check
 
@@ -289,13 +320,13 @@ Everything is compared in **characters**, because the caps do not share a unit: 
 
 On stock defaults a 75000-token batch is roughly 187500 characters against a 62500-character cap on both paths, so raising these is effectively required for subagent mode to produce accurate summaries.
 
-> **Note:** `PROJECT_INTEL_TOOL_INCLUDE_PATHS` / `PROJECT_INTEL_TOOL_EXCLUDE_PATHS` control which files are **scanned** into the knowledge base (scan-time filtering). This is distinct from `batch_file_tools`' `BATCH_TOOLS_INCLUDE_PATHS` / `BATCH_TOOLS_EXCLUDE_PATHS`, which gate file reads and writes via an access-control elicitation flow — see [batch_file_tools Path Access Control](../batch_file_tools/README.md#path-access-control).
+> **Note:** `include` / `exclude` in `.knowledge/config.json` control which files are **scanned** into the knowledge base (scan-time filtering). This is distinct from `batch_file_tools`' `BATCH_TOOLS_INCLUDE_PATHS` / `BATCH_TOOLS_EXCLUDE_PATHS`, which gate file reads and writes via an access-control elicitation flow — see [batch_file_tools Path Access Control](../batch_file_tools/README.md#path-access-control).
 
 ---
 
 ## Best Practices
 
-For first use, run scan on the full project once and commit `.knowledge/summaries.json` to share with teammates. After that, session start keeps structural data current automatically. Re-run scan after significant changes or when the session start report shows many changed files. Use `scanLocation` to re-analyze only the directory you are working in, which is faster than a full re-scan.
+For first use, run scan on the full project once and commit `.knowledge/summaries.json` to share with teammates. Keep `.knowledge/batches/` in `.gitignore`; it only holds temporary copies of source files for the analysis subagents. After that, session start keeps structural data current automatically. Re-run scan after significant changes or when the session start report shows many changed files. Use `scanLocation` to re-analyze only the directory you are working in, which is faster than a full re-scan.
 
 When querying, combine conceptual terms ("authentication session management") with technical identifiers ("jwt", "AuthService") for the best results. Narrow with `scope` when you already know the subsystem. Use `flat` format for cross-module comparisons and `grouped` for an architectural overview.
 

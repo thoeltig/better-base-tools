@@ -6,13 +6,13 @@ import * as path from 'path';
 import assert from 'node:assert/strict';
 import { discoverSubKnowledge, scanProject } from './project-scanner.js';
 import { getOrCreateSummaries, toAbsReal } from './summary-merger.js';
-import { releaseLock } from './lock.js';
-import { DEFAULT_SCAN_CONFIG, FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
+import { releaseAllLocks } from './lock.js';
+import { FileSummary, KNOWLEDGE_DIRECTORY, SUMMARIES_FILE } from '../types.js';
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pi-disc-')));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'pi-disc-')));
 });
 
 afterEach(() => {
@@ -54,13 +54,6 @@ describe('discoverSubKnowledge', () => {
     expect(refs.map(r => r.location)).toEqual(['realsub']);
   });
 
-  it('respects excludeAbsPaths', () => {
-    makeKnowledge(path.join(root, 'subA'));
-    makeKnowledge(path.join(root, 'subB'));
-    const refs = discoverSubKnowledge(root, root, [path.join(root, 'subB')]);
-    expect(refs.map(r => r.location)).toEqual(['subA']);
-  });
-
   it('returns empty when no sub-knowledge exists', () => {
     makeFile(path.join(root, 'src', 'index.ts'));
     expect(discoverSubKnowledge(root, root)).toEqual([]);
@@ -82,7 +75,7 @@ describe('scanProject', () => {
   });
 
   afterEach(() => {
-    releaseLock();
+    releaseAllLocks();
     process.chdir(originalCwd);
     if (originalCeiling === undefined) delete process.env['GIT_CEILING_DIRECTORIES'];
     else process.env['GIT_CEILING_DIRECTORIES'] = originalCeiling;
@@ -108,7 +101,7 @@ describe('scanProject', () => {
     writeSummariesFile({ 'a.ts': staleEntry });
     fs.writeFileSync(path.join(root, 'a.ts'), 'const local = 1;\n');
 
-    await scanProject(root, kdir, DEFAULT_SCAN_CONFIG);
+    await scanProject(root, kdir);
 
     const entry = getOrCreateSummaries(kdir, root).files.get(toAbsReal(root, 'a.ts'));
     expect(entry?.summary).toBe('kept');
@@ -124,7 +117,7 @@ describe('scanProject', () => {
   async function scanChanged(file: string, entry: FileSummary, content: string | Buffer): Promise<FileSummary | undefined> {
     writeSummariesFile({ [file]: entry });
     fs.writeFileSync(path.join(root, file), content);
-    await scanProject(root, kdir, DEFAULT_SCAN_CONFIG);
+    await scanProject(root, kdir);
     return getOrCreateSummaries(kdir, root).files.get(toAbsReal(root, file));
   }
 
@@ -159,7 +152,7 @@ describe('scanProject', () => {
     const legacy = { summary: 'kept', sizeChars: 0, lineCount: 0, sizeCharsWhenAnalysed: 0, lineCountWhenAnalysed: 0, lastUpdated: '2999-01-01T00:00:00.000Z' };
     writeSummariesFile({ 'logo.png': legacy, 'empty.ts': legacy });
 
-    const result = await scanProject(root, kdir, DEFAULT_SCAN_CONFIG);
+    const result = await scanProject(root, kdir);
 
     const files = getOrCreateSummaries(kdir, root).files;
     const image = files.get(toAbsReal(root, 'logo.png'));
@@ -172,11 +165,36 @@ describe('scanProject', () => {
     expect(files.get(toAbsReal(root, 'empty.ts'))).toEqual(legacy);
   });
 
+  it('keeps the files of a known sub-project out of the parent base when scanning inside it', async () => {
+    const sub = path.join(root, 'sub');
+    makeKnowledge(sub);
+    makeFile(path.join(sub, 'inner.ts'));
+    writeSummariesFile({});
+    const parent = getOrCreateSummaries(kdir, root);
+    parent.subKnowledge.push({ location: 'sub', knowledgeDir: `sub/${KNOWLEDGE_DIRECTORY}` });
+    fs.writeFileSync(path.join(kdir, SUMMARIES_FILE), JSON.stringify({ generated: '', files: {}, subKnowledge: parent.subKnowledge }));
+
+    const result = await scanProject(sub, kdir);
+
+    expect(result.filesToScan).toEqual([]);
+  });
+
+  it('scans the files of a sub-project again when its summaries file is gone', async () => {
+    const sub = path.join(root, 'sub');
+    makeFile(path.join(sub, 'inner.ts'));
+    fs.mkdirSync(kdir, { recursive: true });
+    fs.writeFileSync(path.join(kdir, SUMMARIES_FILE), JSON.stringify({ generated: '', files: {}, subKnowledge: [{ location: 'sub', knowledgeDir: `sub/${KNOWLEDGE_DIRECTORY}` }] }));
+
+    const result = await scanProject(root, kdir);
+
+    expect(result.filesToScan).toEqual(['sub/inner.ts']);
+  });
+
   it('releases the summaries lock after scanning', async () => {
     writeSummariesFile({ 'a.ts': staleEntry });
     fs.writeFileSync(path.join(root, 'a.ts'), 'x');
 
-    await scanProject(root, kdir, DEFAULT_SCAN_CONFIG);
+    await scanProject(root, kdir);
 
     expect(fs.existsSync(path.join(kdir, 'summaries.lock'))).toBe(false);
   });
@@ -187,7 +205,7 @@ describe('scanProject', () => {
     const lockPath = path.join(kdir, 'summaries.lock');
     fs.writeFileSync(lockPath, JSON.stringify({ pid: process.ppid, startedAt: new Date().toISOString() }));
 
-    await assert.rejects(scanProject(root, kdir, DEFAULT_SCAN_CONFIG, 300), /not released within 300ms/);
+    await assert.rejects(scanProject(root, kdir, 300), /not released within 300ms/);
 
     expect(fs.existsSync(lockPath)).toBe(true);
     const entry = getOrCreateSummaries(kdir, root).files.get(toAbsReal(root, 'a.ts'));
