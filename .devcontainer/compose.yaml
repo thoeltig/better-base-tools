@@ -1,5 +1,4 @@
-name: better-base-tools
-
+# No fixed project name: VS Code picks its container by project name and would attach to one of another clone
 services:
   dev:
     build:
@@ -20,15 +19,11 @@ services:
       GIT_TERMINAL_PROMPT: "0"
       NPM_CONFIG_UPDATE_NOTIFIER: "false"
     volumes:
-      - ..:/workspace
-      # Hidden: host tools execute content of these folders (git hooks, container config, Claude Code hooks)
-      - type: tmpfs
-        target: /workspace/.git
-      - type: tmpfs
-        target: /workspace/.devcontainer
-      - type: tmpfs
-        target: /workspace/.claude
+      # Only what the tools need. Mounting the repo root and hiding .git does not work on Windows and macOS:
+      # the file system ignores case, so .GIT still reaches the real folder
+      - ../plugins:/workspace/plugins
+      - ../package.json:/workspace/package.json:ro
+      - ../eslint.config.mjs:/workspace/eslint.config.mjs:ro
       # Anonymous volumes: filled from the image, so host and container keep separate dependencies
-      - /workspace/node_modules
       - /workspace/plugins/batch_file_tools/scripts/node_modules
       - /workspace/plugins/project-intel-tool/scripts/node_modules

@@ -31,9 +31,11 @@ Claude Code plugin marketplace with two plugins, each an MCP server plus hooks i
 | `plugins/project-intel-tool/agents/` | `explorer` and `project-intel-analyst` agent definitions | changing agent behaviour |
 
 ## Commands
-Run from the repo root; replace `<plugin>` with `batch_file_tools` or `project-intel-tool`. Prefer the dev container: it runs package code without network or credentials, and with `.git`, `.devcontainer` and `.claude` hidden. Prefix the command with:
+Run from the repo root; replace `<plugin>` with `batch_file_tools` or `project-intel-tool`. Prefer the dev container: it runs package code without network or credentials and sees only `plugins/`, `package.json` and `eslint.config.mjs`. Prefix the command with:
 
-`docker compose -f .devcontainer/compose.yaml run --rm -T --build dev`
+`docker compose -p better-base-tools -f .devcontainer/compose.yaml run --rm -T --build dev`
+
+Package code can still change everything in `plugins/`, including `dist` and `hooks` that run on the host: review `git status` and the diff before using them there. On native Linux, create both `plugins/<plugin>/scripts/node_modules` folders first and add `--user "$(id -u):$(id -g)" -e HOME=/tmp` before `dev`.
 
 | Task | Command | Where |
 |---|---|---|
@@ -41,8 +43,8 @@ Run from the repo root; replace `<plugin>` with `batch_file_tools` or `project-i
 | build | `npm --prefix plugins/<plugin>/scripts run build` | container |
 | test | `npm --prefix plugins/<plugin>/scripts test` | container; also on Windows before a release or after changing path code |
 | typecheck | `npm --prefix plugins/<plugin>/scripts run typecheck` | container |
-| install | `npm --prefix plugins/<plugin>/scripts ci` | host only, for Windows tests and live testing; the container installs during its image build |
-| add or update a package | `docker run --rm -v "<absolute package folder>:/w" -w /w node:24.22.3-trixie-slim npm install --package-lock-only --save-exact <package>@<version>` | host; the next `--build` installs it. Git Bash needs `MSYS_NO_PATHCONV=1` |
+| install | `npm --prefix plugins/<plugin>/scripts ci --ignore-scripts` | host only, for Windows tests and live testing; the container installs during its image build |
+| add or update a package | `docker run --rm -v "<absolute package folder>:/w" -w /w node:24.22.3-trixie-slim npm install --package-lock-only --ignore-scripts --save-exact <package>@<version>` | host; add `--save-dev` for development packages. The next `--build` installs it, VS Code needs "Rebuild Container". Git Bash needs `MSYS_NO_PATHCONV=1` |
 | git | commit, push, tag | host only |
 
 ## Workflow

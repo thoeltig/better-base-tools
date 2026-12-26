@@ -4,8 +4,10 @@
   "service": "dev",
   "workspaceFolder": "/workspace",
   "remoteUser": "node",
-  "updateRemoteUserUID": true,
-  // Applied after the values VS Code injects, so the forwarded SSH agent and display are not announced to processes
+  // VS Code always opens sockets to the host in /tmp (Git credentials, SSH agent, X11); clearing the variables only
+  // stops programs from finding them by default. Run package code with `docker compose run` (CLAUDE.md, Commands).
+  // The repo cannot set these; add them to your user settings:
+  // "dev.containers.cacheVolume": false, "dev.containers.mountWaylandSocket": false, "dev.containers.forwardWSLServices": false
   "remoteEnv": {
     "SSH_AUTH_SOCK": "",
     "DISPLAY": "",
@@ -16,7 +18,9 @@
     "vscode": {
       "extensions": ["dbaeumer.vscode-eslint"],
       "settings": {
+        // Both names are needed: the extension ignores `false` when only one is set
         "dev.containers.copyGitConfig": false,
+        "remote.containers.copyGitConfig": false,
         "dev.containers.gitCredentialHelperConfigLocation": "none",
         "dev.containers.dockerCredentialHelper": false,
         "dev.containers.githubCLILoginWithToken": false,
